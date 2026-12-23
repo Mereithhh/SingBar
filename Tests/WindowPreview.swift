@@ -12,9 +12,9 @@ import AppKit
         if !CommandLine.arguments.contains("--lifecycle") {
             let onboarding = Desktop(model:m).dash
             precondition(onboarding.showingSetup)
-            m.serviceReady = false; m.serviceInstalled = false
+            m.serviceReady = false; m.serviceInstalled = false; m.proxySupported = false
             for dark in [false,true] {
-                m.setLink(dark ? .tun : .local)
+                m.setLink(dark ? .system : .local)
                 let scene = NSHostingView(rootView:MainWindow(model:m,dash:onboarding))
                 scene.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
                 scene.frame = NSRect(x:0,y:0,width:dark ? 944 : 1100,height:dark ? 624 : 706)
@@ -23,7 +23,7 @@ import AppKit
                 scene.cacheDisplay(in:scene.bounds,to:image)
                 try image.representation(using:.png,properties:[:])!.write(to:dst.appendingPathComponent(dark ? "welcome-small.png" : "welcome.png"))
             }
-            m.serviceReady = true; m.serviceInstalled = true
+            m.serviceReady = true; m.serviceInstalled = true; m.proxySupported = true
         }
         let dash = Dashboard()
         let groups = ["节点选择","工作网络","开发工具","家庭网络","备用线路","自动优选","流媒体","搜索服务"]

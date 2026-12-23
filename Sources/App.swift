@@ -18,7 +18,7 @@ import Combine
         popover.animates = false
         popover.delegate = self
         observation = model.$phase.combineLatest(model.$error).sink { [weak model] phase,error in
-            let status = phase == .on ? (model?.link == .local ? "本机代理就绪" : "整机已连接") : phase.rawValue
+            let status = phase == .on ? (model?.link.connectedTitle ?? phase.rawValue) : phase.rawValue
             let failed = phase == .off && error != nil
             let name = failed ? "exclamationmark.triangle" : phase == .on ? "network.badge.shield.half.filled" : phase.busy ? "ellipsis.circle" : "point.3.connected.trianglepath.dotted"
             let symbol = NSImage(systemSymbolName: name, accessibilityDescription: "SingBar · " + status) ?? NSImage(systemSymbolName: "network", accessibilityDescription: "SingBar")

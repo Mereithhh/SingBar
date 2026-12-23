@@ -27,7 +27,8 @@ import AppKit
               api["external_controller"] as? String == "127.0.0.1:19097",
               let token = api["secret"] as? String, token.count == 72 else { throw Failure("无法读取现有会话") }
         var prefs = store.prefs
-        prefs.link = inputs.contains { $0["type"] as? String == "tun" } ? .tun : .local
+        if inputs.contains(where:{ $0["type"] as? String == "tun" }) { prefs.link = .tun }
+        else if prefs.link != .system { prefs.link = .local }
         existing = Session(reading:dir,store:store,id:index.current,settings:prefs,token:token)
         owner = process
         lease = dir.appendingPathComponent("lease")

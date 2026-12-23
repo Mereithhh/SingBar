@@ -15,7 +15,7 @@ struct Overview: View {
             let details = !device && (playing || selected != nil)
             VStack(spacing:16) {
                 HStack(spacing:14) {
-                    ThroughputChart(dash:dash,scope:device ? "本机网络" : model.link == .tun ? "整机 TUN" : "本机代理")
+                    ThroughputChart(dash:dash,scope:device ? "本机网络" : model.link == .local ? "本机代理" : model.link.rawValue)
                     if device { DeviceSummary(dash:dash).frame(width:side) }
                     else if details { Color.clear.frame(width:side) }
                     else { Exits(dash:dash).frame(width:side) }

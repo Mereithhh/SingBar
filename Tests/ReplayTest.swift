@@ -20,6 +20,7 @@ import Darwin
         try device()
         try demo(store)
         try await onboarding(store,port:args[3])
+        try await systemProxy(store)
         try await launchOptions(store,port:args[3])
         try await subscription(store,port:args[3])
         try await library(store)

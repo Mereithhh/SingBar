@@ -24,6 +24,7 @@ import Combine
     @Published var managingService = false
     @Published var serviceInstalled = Tunnel.installed
     @Published var serviceReady = Tunnel.available
+    @Published var proxySupported = Tunnel.supportsSystemProxy
     @Published var canUndo = false
     @Published var pendingUpdate:SubscriptionUpdate?
     var pending:Bool { pendingUpdate != nil }
@@ -51,7 +52,7 @@ import Combine
     @Published var unavailable = false
     var statusText: String {
         guard online else { return phase.rawValue }
-        return offline ? "网络不可用" : unavailable ? "线路未响应" : link == .local ? "本机代理就绪" : "整机已连接"
+        return offline ? "网络不可用" : unavailable ? "线路未响应" : link.connectedTitle
     }
     private var refreshTimer: Timer?
     var checkTimer: Timer?
@@ -73,7 +74,7 @@ import Combine
             // Bring up the cached profile first. The subscription host may
             // itself be unreachable until the local engine has started.
             nextAuto = Date().addingTimeInterval(60)
-            connectAtLaunch(tunnelReady:serviceReady,conflict:link == .tun && conflictsWithTunnel)
+            connectAtLaunch(tunnelReady:serviceReady,conflict:link.usesService && conflictsWithTunnel)
         }
         refreshIfNeeded()
     }
@@ -82,7 +83,7 @@ import Combine
         profile != nil && !sources.isEmpty && !joined && !phase.busy && !syncing && !managingService && !applying && !pending
     }
     @discardableResult func setStartup(_ value:Startup) -> Bool {
-        guard canEditStartup, value.connect == nil || (value.connect == link && (link != .tun || serviceReady)) else { return false }
+        guard canEditStartup, value.connect == nil || (value.connect == link && readyForStartup) else { return false }
         return saveStartup(value)
     }
     private func saveStartup(_ value:Startup) -> Bool {
@@ -110,20 +111,34 @@ import Combine
             return
         }
         // No path from startup to install, repair, or a privilege prompt.
-        if approved == .tun {
-            guard tunnelReady else { error = "未自动连接，请在「订阅与设置」中检查整机服务"; return }
+        if approved.usesService {
+            guard tunnelReady && (approved != .system || proxySupported) else {
+                error = "未自动连接，请在「订阅与设置」中检查整机服务"; return
+            }
             guard !conflict else { error = "未自动连接，请先退出 Clash Verge 再手动连接"; return }
         }
         startConnection(id:id)
     }
     var controller: Controller? { active?.api }
+    var readyForStartup:Bool { !link.usesService || (serviceReady && (link != .system || proxySupported)) }
+    var needsProxyUpgrade:Bool { link == .system && serviceInstalled && !proxySupported }
+    var welcomeAction:String {
+        switch link {
+        case .local: return "连接本机代理"
+        case .system: return needsProxyUpgrade ? "升级服务并启用系统代理" : serviceInstalled ? "启用系统代理" : "授权并启用系统代理"
+        case .tun: return serviceInstalled ? "连接整机" : "授权并连接整机"
+        }
+    }
     var canToggle: Bool { !managingService && phase != .stopping && (phase != .off || (profile != nil && !applying && !syncing)) }
     var actionTitle: String {
         switch phase {
         case .on: return link == .local ? "关闭本机代理" : "断开连接"
         case .starting, .testing: return "取消"
         case .stopping: return "正在断开"
-        case .off: return managingService ? "正在处理…" : (link == .tun && !serviceInstalled ? "授权并连接" : "连接")
+        case .off:
+            if managingService { return "正在处理…" }
+            if needsProxyUpgrade { return "升级服务并连接" }
+            return link.usesService && !serviceInstalled ? "授权并连接" : "连接"
         }
     }
     var updateText: String {
@@ -143,8 +158,13 @@ import Combine
     var subtitle: String {
         if online && offline { return "等待网络恢复" }
         if phase == .testing { return "12 秒内自动断开" }
-        if phase == .starting { return link == .tun ? "正在创建整机隧道" : "正在检查本地端口" }
+        if phase == .starting { return link == .tun ? "正在创建整机隧道" : link == .system ? "正在核对系统代理" : "正在检查本地端口" }
         if phase == .stopping { return "正在关闭内核" }
+        if link == .system {
+            if online { return "跟随系统设置的应用 · HTTP 和 HTTPS" }
+            if needsProxyUpgrade { return "首次使用需升级整机服务" }
+            return serviceReady ? "断开后自动撤下系统代理" : "需安装或修复整机服务"
+        }
         if online { return link == .tun ? "整机 TUN  ·  " + endpoint : "仅已配置代理的应用生效" }
         return link == .tun ? (serviceReady ? "整机服务已就绪" : serviceInstalled ? "整机服务待修复" : "首次需安装整机服务") : "应用需自行指定 " + endpoint
     }
@@ -249,6 +269,7 @@ import Combine
                 try await Tunnel.manage(store:store,remove:remove)
                 serviceInstalled = Tunnel.installed
                 serviceReady = Tunnel.available
+                proxySupported = Tunnel.supportsSystemProxy
                 managingService = false
                 notice = remove ? "整机服务已卸载" : "整机服务已安装"
                 if serviceReady { completion?() }
@@ -257,6 +278,7 @@ import Combine
                 managingService = false
                 serviceReady = Tunnel.available
                 serviceInstalled = Tunnel.installed
+                proxySupported = Tunnel.supportsSystemProxy
                 self.error = explain(error)
             }
         }
@@ -347,7 +369,7 @@ import Combine
                 let index = store.index
                 try require(index?.current == id && index?.previous == original.id && !applying && saved == preferences,
                             "配置已改变，请重新确认")
-                try require(saved.link != .tun || !conflictsWithTunnel,"请先退出 Clash Verge")
+                try require(!saved.link.usesService || !conflictsWithTunnel,"请先退出 Clash Verge")
                 stopCurrent { [weak self] in
                     self?.startConnection(id:id,transition:.update(original.id),launch:launch)
                 }
@@ -361,11 +383,25 @@ import Combine
         if phase == .testing { diagnostic?.cancel(); active?.stop(); return }
         if phase == .on || phase == .starting { disconnect(); return }
         guard phase == .off, canToggle, let id = store.index?.current else { return }
-        if link == .tun && conflictsWithTunnel {
-            error = "请先退出 Clash Verge，避免两个隧道同时接管流量"
+        if link.usesService && conflictsWithTunnel {
+            error = "请先退出 Clash Verge，避免两个客户端同时接管流量"
             return
         }
-        if link == .tun && !ensureService(retry:afterApproval { $0.toggle() }) { return }
+        if link == .system {
+            guard SystemProxy.current().map({ !SystemProxy.busy($0) }) == true else {
+                error = "系统已有代理或自动配置，未改动。请关闭原代理或选择仅本机端口。"
+                return
+            }
+            proxySupported = Tunnel.supportsSystemProxy
+            if needsProxyUpgrade && Tunnel.installed {
+                manageService(then:afterApproval { m in
+                    guard m.proxySupported else { m.error = "升级未完成，请在设置中检查整机服务"; return }
+                    m.toggle()
+                })
+                return
+            }
+        }
+        if link.usesService && !ensureService(retry:afterApproval { $0.toggle() }) { return }
         startConnection(id:id)
     }
     private enum Transition {
@@ -409,7 +445,9 @@ import Combine
             active = session
             session.onExit = { [weak self, weak session] in
                 guard let self, let session, self.active === session else { return }
-                if self.phase == .on { self.error = "内核意外退出，已断开。请重新连接或回退订阅" }
+                if self.phase == .on {
+                    self.error = session.proxyLost ? "系统代理设置有变化，已断开以保留新的设置" : "内核意外退出，已断开。请重新连接或回退订阅"
+                }
                 if self.phase != .starting { self.finish() }
             }
             Task { [self] in
@@ -417,7 +455,7 @@ import Combine
                     let state:[String:JSON]
                     if let launch { state = try await launch(session) }
                     else {
-                        try require(session.settings.link != .tun || !conflictsWithTunnel,"请先退出 Clash Verge")
+                        try require(!session.settings.link.usesService || !conflictsWithTunnel,"请先退出 Clash Verge")
                         state = try await session.start()
                     }
                     guard session === active && phase == .starting else { return }

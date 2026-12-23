@@ -43,7 +43,7 @@ struct Panel: View {
                         ForEach(Link.allCases, id: \.self) { link in Text(link.rawValue).tag(link) }
                     }.pickerStyle(.menu).frame(maxWidth: 138)
                 } else {
-                    Label(model.link == .tun ? "整机流量" : "本机端口", systemImage: model.link == .tun ? "desktopcomputer" : "cable.connector")
+                    Label(model.link == .tun ? "整机流量" : model.link == .system ? "系统代理" : "本机端口", systemImage: model.link == .tun ? "desktopcomputer" : model.link == .system ? "globe" : "cable.connector")
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                         .help("断开后可切换连接方式")
                 }

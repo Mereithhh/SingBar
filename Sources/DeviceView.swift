@@ -83,7 +83,7 @@ struct DevicePanel: View {
                 if model.profile == nil {
                     Button("添加订阅") { dash.beginSetup() }.buttonStyle(.borderedProminent)
                 } else if model.phase == .off {
-                    Button(model.link == .tun ? model.actionTitle + " TUN" : "连接本机代理") { model.toggle() }
+                    Button(model.welcomeAction) { model.toggle() }
                         .buttonStyle(.borderedProminent).disabled(!model.canToggle)
                 }
             }.padding(18)

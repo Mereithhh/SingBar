@@ -1,6 +1,23 @@
 # frozen_string_literal: true
 require_relative '../tools/sync'
 s = Subscription.allocate
+hosts = {'studio-2'=>'100.64.2.1'}
+clash = {'hosts'=>hosts,'x-magic-dns'=>true}
+dns = {'servers'=>[{'tag'=>'tailnet-hosts','type'=>'hosts','predefined'=>{'studio-2'=>['100.64.2.1']}}],
+       'rules'=>[{'domain'=>['studio-2'],'server'=>'tailnet-hosts'}]}
+short = {'action'=>'route-options','domain'=>['studio-2'],'override_address'=>'100.64.2.1'}
+mesh = s.magic_hosts(clash,dns)
+s.check_rules(['MATCH,DIRECT'],{'rules'=>[short],'final'=>'DIRECT'},[],mesh)
+[proc { s.magic_hosts(clash.merge('hosts'=>{'studio-2'=>'127.0.0.1'}),dns) },
+ proc { s.magic_hosts(clash,dns.merge('rules'=>[])) },
+ proc { s.check_rules(['MATCH,DIRECT'],{'rules'=>[short.merge('override_address'=>'100.64.2.2')],'final'=>'DIRECT'},[],mesh) },
+ proc { s.check_rules(['MATCH,DIRECT'],{'rules'=>[short],'final'=>'DIRECT'}) }].each do |invalid|
+  begin
+    invalid.call
+    abort 'unverified short name accepted'
+  rescue SyncError
+  end
+end
 rules = ['AND,((DOMAIN-SUFFIX,example.org),(NETWORK,UDP)),DIRECT',
          'DST-PORT,80/443/8080,DIRECT','MATCH,DIRECT']
 route = {'rules'=>[{'type'=>'logical','mode'=>'and','rules'=>[{'domain_suffix'=>['example.org']},{'network'=>['udp']}],'outbound'=>'DIRECT'},

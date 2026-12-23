@@ -167,7 +167,7 @@ class Subscription
     raise SyncError, '无直连出口' unless index['DIRECT'] == {'type'=>'direct','tag'=>'DIRECT'}
     route = raw.fetch('route')
     selectors = groups.select { |g| g['type']=='select' }.map { |g| g.fetch('name') }
-    check_rules(rules, route, selectors)
+    check_rules(rules, route, selectors, magic_hosts(clash,raw.fetch('dns')))
     # Only reuse probe results for the same URL. sing-box indexes history by tag.
     seen = {}
     shadow = []
@@ -248,6 +248,25 @@ class Subscription
     end
   end
 
+  # A SOCKS client may send an unqualified name without asking local DNS.
+  # Only accept the same mapping in the YAML, DNS server and route prefix.
+  def magic_hosts(clash,dns)
+    servers = dns.fetch('servers').select { |s| s['type'] == 'hosts' }
+    return {} if servers.empty? && clash['x-magic-dns'] != true
+    hosts = clash['hosts']
+    valid = clash['x-magic-dns'] == true && hosts.is_a?(Hash) && hosts.size.between?(1,256) &&
+      hosts.all? do |name,addr|
+        name.is_a?(String) && name != 'localhost' && name.match?(/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/) &&
+          addr.is_a?(String) && addr.match?(/\A100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\z/) &&
+          addr.split('.').all? { |n| n.to_i <= 255 && n.to_i.to_s == n }
+      end
+    unless valid && servers == [{'type'=>'hosts','tag'=>'tailnet-hosts','predefined'=>hosts.transform_values { |ip| [ip] }}] &&
+           dns.fetch('rules').first == {'domain'=>hosts.keys.sort,'server'=>'tailnet-hosts'}
+      raise SyncError, '两种订阅的内网主机名不一致'
+    end
+    hosts
+  end
+
   # System actions can only precede user policy. A mode matcher anywhere
   # else, or an extra condition on a matching rule, changes its meaning.
   def policy_rules(native, selectors)
@@ -271,13 +290,17 @@ class Subscription
     pending
   end
 
-  def check_rules(rules, route, selectors = [])
+  def check_rules(rules, route, selectors = [], hosts = {})
     raise SyncError, '缺少最终分流' unless rules.last == "MATCH,#{route['final']}"
     # Adjacent entries may be compacted by the server. Check order and outbound for each.
     fields = {'SRC-PORT'=>'source_port','DST-PORT'=>'port','IP-CIDR'=>'ip_cidr',
               'DOMAIN'=>'domain','DOMAIN-SUFFIX'=>'domain_suffix','GEOSITE'=>'rule_set',
               'GEOIP'=>'rule_set', 'AND'=>'rules'}
     pending = policy_rules(route.fetch('rules'),selectors)
+    hosts.keys.sort.each do |name|
+      expected = {'action'=>'route-options','domain'=>[name],'override_address'=>hosts[name]}
+      raise SyncError, '内网短名转发与 DNS 不一致' unless pending.shift == expected
+    end
     rules[0...-1].each do |s|
       parts = s.delete_suffix(',no-resolve').split(',',-1)
       kind = parts.first

@@ -24,7 +24,7 @@ extension Store {
             _ = try profile(id)
             let (dir,_,_) = try makeRun(id:id,settings:settings,port:ports.0,apiPort:ports.1)
             defer { try? Self.fm.removeItem(at:dir) }
-            if settings.link == .tun { _ = try Tunnel.checkedPacket(directory:dir,short:false) }
+            if settings.link.usesService { _ = try Tunnel.checkedPacket(directory:dir,short:false,system:settings.link == .system) }
         }.value
     }
 }

@@ -49,10 +49,10 @@ To upgrade, disconnect and quit the old version, then replace the app in its ori
 ![First run, with local proxy selected](docs/welcome.png)
 
 1. Paste a public HTTPS subscription URL or use **粘贴内容** or **选择文件** to import local text. You can try **体验离线示例** without a subscription.
-2. The first import defaults to **仅本机端口** for a local HTTP or SOCKS5 proxy. Point your chosen app at `127.0.0.1:7897`. For system routing, quit other tunnel clients and choose **整机 TUN**. Installing the helper requires administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
+2. The first import defaults to **仅本机端口** for a local HTTP or SOCKS5 proxy. Point your chosen app at `127.0.0.1:7897`. Choose **系统代理** to route HTTP and HTTPS from Safari and apps using macOS proxy settings. For SSH, UDP and system routing, quit other tunnel clients and choose **整机 TUN**. Installing the helper requires administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
 3. Press ⌘↩ to validate and connect. Select **仅保存** to save without connecting. Closing the window during validation cancels the pending connection. Manage additional subscriptions under **订阅与设置**.
 
-**Will it rewrite my file?** SingBar reads the selected file and checks a converted copy in its own data directory with the bundled sing-box. Generic imports generate local listeners, a control interface and DNS settings. **仅节点** also discards original groups and rules. SingBar runs on macOS 14 or later and leaves macOS system proxy settings alone.
+**Will it rewrite my file?** SingBar reads the selected file and checks a converted copy in its own data directory with the bundled sing-box. Generic imports generate local listeners, a control interface and DNS settings. **仅节点** also discards original groups and rules. SingBar requires macOS 14 or later. Local mode leaves system proxy settings alone.
 
 **Preview before saving.** Choose **预览导入** when adding or replacing a subscription. Confirm to save the validated copy without another download. Cancel to discard it. If the original subscription has refreshed, preview it again.
 
@@ -70,6 +70,10 @@ This starts a separate Incognito instance with a temporary profile and a web pro
 
 **本机代理就绪** means the local port passed a SOCKS5 handshake. This check never contacts a remote server. Copy the HTTP or SOCKS5 endpoint from the overview or the lower-left port menu, set it in your app and make a new request.
 
+To switch modes, disconnect and choose **系统代理** in **订阅与设置**. This temporary HTTP and HTTPS proxy is removed on disconnect. Existing proxy or automatic configuration settings block activation. Apps that ignore the system proxy need separate configuration or TUN.
+
+For private names, route the private subnet and DNS through an exit with access to your tailnet. In TUN mode, explicit DNS suffix rules using UDP to `100.100.100.100` through an outbound add a temporary macOS resolver and search suffix. This lets macOS expand names like `build-2`. Upgrade an older helper in settings first. Paired subscriptions can include a matching short-name table for proxy clients. The provider must refresh that table when devices change. Nodes-only imports drop DNS and routing policy.
+
 For system routing, quit other tunnel clients, choose **改用整机 TUN…** and confirm. The local listener stays up during first-time authorization. Switching interrupts existing connections. If the tunnel fails to start, SingBar tries once to restore local mode. It only saves the new mode after a successful switch.
 
 ### Launch and connect automatically
@@ -78,9 +82,9 @@ Right-click the menu bar icon and open **订阅与设置 → 启动**, or press 
 
 - **登录 Mac 时打开 SingBar** opens the app at login using [macOS Login Items](https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp). Use **打开系统登录项** if macOS requires approval.
 - **启动时仅显示菜单栏图标** skips the main window and chart sampling until you open it.
-- **启动时自动连接** uses the selected local snapshot first. A local proxy still requires configuration in your chosen app. TUN requires an already installed service. No administrator prompt is requested at startup. Click the warning icon for failure details.
+- **启动时自动连接** uses the selected local snapshot first. A local proxy still requires configuration in your chosen app. Both system proxy and TUN require an installed, compatible helper. No administrator prompt is requested at startup. Click the warning icon for failure details.
 
-Selecting another subscription resets window and connection preferences for startup. Replacing a subscription, rolling it back or switching between local proxy and TUN disables automatic connection. Scheduled updates keep the setting. [View settings](docs/settings.png)
+Selecting another subscription resets window and connection preferences for startup. Replacing a subscription, rolling it back or changing the connection mode disables automatic connection. Scheduled updates keep the setting. [View settings](docs/settings.png)
 
 ## Follow a request
 

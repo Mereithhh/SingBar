@@ -12,8 +12,17 @@ struct PreferencesPage: View {
                     Label("连接方式",systemImage:"network").font(.headline)
                     Picker("连接方式",selection:Binding(get:{model.link},set:model.setLink)) {
                         ForEach(Link.allCases,id:\.self) { mode in Text(mode.rawValue).tag(mode) }
-                    }.pickerStyle(.segmented).labelsHidden().frame(width:270).disabled(model.phase != .off)
-                    Text("整机 TUN 接管系统流量。仅本机端口模式不改系统网络，支持 HTTP 与 SOCKS5。").foregroundStyle(.secondary)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width:364).disabled(model.phase != .off || model.managingService)
+                    SwiftUI.Group {
+                        switch model.link {
+                        case .system:
+                            Text("支持系统代理的应用会通过本机端口访问 HTTP 和 HTTPS。已有代理或自动配置时不接管，断开后自动撤下。")
+                        case .local:
+                            Text("不改系统设置。可在应用中填写下方地址，或连接后打开临时 Chrome。")
+                        case .tun:
+                            Text("通过虚拟网卡接管整机流量。订阅明确指定 MagicDNS 时，连接期间会用对应的内网后缀补全短主机名。")
+                        }
+                    }.foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                     HStack {
                         Text(model.endpoint).font(.system(size:13,design:.monospaced))
                         Button("复制 HTTP 地址") { model.copyProxy() }
@@ -28,7 +37,7 @@ struct PreferencesPage: View {
                         Label("整机服务",systemImage:"lock.shield").font(.headline)
                         Spacer()
                         Text(model.serviceReady ? "已就绪" : model.serviceInstalled ? "待修复" : "未安装").captionLabel()
-                        if !model.serviceReady || Tunnel.previousVersion {
+                        if !model.serviceReady || !model.proxySupported {
                             Button(model.serviceReady ? "升级整机服务" : model.serviceInstalled ? "修复" : "一次性授权安装") { model.manageService() }
                                 .disabled(model.managingService || (model.phase != .off && !model.joined))
                         }
@@ -37,7 +46,7 @@ struct PreferencesPage: View {
                                 .disabled(model.managingService || model.phase != .off)
                         }
                     }
-                    Text("首次安装需管理员批准，之后连接和断开无需授权。断开后内核退出，服务按需启动。")
+                    Text("系统代理和整机 TUN 共用此服务。安装或升级需管理员批准，日常连接和断开无需重复授权。")
                         .foregroundStyle(.secondary)
                 }.padding(18).frame(maxWidth:.infinity,alignment:.leading).panelSurface()
                 VStack(alignment:.leading,spacing:10) {
@@ -93,7 +102,8 @@ private struct StartupSettings:View {
         if model.profile == nil { return "先添加订阅。" }
         if model.pending { return "订阅已更新，重连后可设置。" }
         if model.joined { return "当前连接结束后可设置。" }
-        if model.link == .tun && !model.serviceReady { return "请先安装或修复下方的整机服务。启动时不会请求授权。" }
+        if !model.readyForStartup { return "请先安装、更新或修复下方的整机服务。启动时不会请求授权。" }
+        if model.link == .system { return "自动启用 HTTP 和 HTTPS 系统代理。系统已有代理时跳过，不覆盖原设置。" }
         return model.link == .tun
             ? "使用已授权的整机服务接管 Mac 流量。切换订阅或连接方式后需重新开启。"
             : "只启动本机端口。切换订阅或连接方式后需重新开启。"
@@ -136,7 +146,7 @@ private struct StartupSettings:View {
                     Text("启动时自动连接 · " + model.link.rawValue)
                     Text(connectionHint).captionLabel().fixedSize(horizontal:false,vertical:true)
                 }.frame(maxWidth:.infinity,alignment:.leading)
-            }.disabled(!model.canEditStartup || (!automatic && model.link == .tun && !model.serviceReady))
+            }.disabled(!model.canEditStartup || (!automatic && !model.readyForStartup))
         }.toggleStyle(.switch).controlSize(.small).padding(18)
             .frame(maxWidth:.infinity,alignment:.leading).panelSurface()
             .onAppear(perform:login.inspect)

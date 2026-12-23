@@ -8,9 +8,16 @@ enum Tunnel {
     static let plist = "/Library/LaunchDaemons/" + label + ".plist"
     static let endpoint = "/var/run/" + label + ".sock"
     static let service = directory + "/SingTunnel"
+    // Keep the legacy owner format readable by 1.17 during a rolling
+    // upgrade. Proxy capability needs a separate root-owned marker.
     static let revision = "2"
     static var installed: Bool { installedRevision != nil }
-    static var previousVersion: Bool { installedRevision == "1" }
+    static var supportsSystemProxy: Bool {
+        guard installedRevision == revision,
+              let attr = try? FileManager.default.attributesOfItem(atPath:directory + "/proxy-v1"),
+              attr[.ownerAccountID] as? Int == 0, attr[.type] as? FileAttributeType == .typeRegular else { return false }
+        return true
+    }
     private static var installedRevision: String? {
         guard let attr = try? FileManager.default.attributesOfItem(atPath:directory),
               attr[.ownerAccountID] as? Int == 0, attr[.type] as? FileAttributeType == .typeDirectory,
@@ -71,6 +78,7 @@ enum Tunnel {
             }
             let b64 = try job(uid:uid).base64EncodedString()
             lines += ["printf %s '\(uid)-\(revision)' > \"$stage/new/owner\"",
+                      #": > "$stage/new/proxy-v1""#,
                       "printf %s '\(b64)' | /usr/bin/base64 -D > \"$stage/job.plist\"",
                       #"/usr/bin/plutil -lint "$stage/job.plist" >/dev/null"#,
                       #"if /bin/launchctl print "system/$label" >/dev/null 2>&1; then /bin/launchctl bootout "system/$label"; wasLoaded=1; fi"#,
@@ -90,7 +98,7 @@ enum Tunnel {
     static func script(_ command: String, remove: Bool) -> Data {
         let escaped = command.replacingOccurrences(of:"\\",with:"\\\\").replacingOccurrences(of:"\"",with:"\\\"")
             .replacingOccurrences(of:"\n",with:"\\n")
-        let prompt = remove ? "从此 Mac 卸载 SingBar 整机服务。" : "为当前账户安装 SingBar 整机服务，以后连接无需重复授权。"
+        let prompt = remove ? "从此 Mac 卸载 SingBar 整机服务。" : "为当前账户安装或更新 SingBar 整机服务。选择系统代理或整机 TUN 时使用，日常连接无需重复授权。"
         return Data("do shell script \"\(escaped)\" with administrator privileges with prompt \"\(prompt)\"\n".utf8)
     }
     static func manage(store: Store, remove: Bool) async throws {
@@ -108,29 +116,30 @@ enum Tunnel {
             try require(p.terminationStatus == 0 && (remove ? !installed : installed),"系统授权取消或服务安装未完成")
         }.value
     }
-    static func packet(directory: URL, short: Bool) throws -> Data {
+    static func packet(directory: URL, short: Bool, system:Bool = false) throws -> Data {
         let files = try FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil)
         var sets = [String:Data]()
         for url in files where url.pathExtension == "srs" { sets[url.lastPathComponent] = try Data(contentsOf:url) }
         let msg = TunnelMessage(config:try Data(contentsOf:directory.appendingPathComponent("config.json")),rules:sets,shortTest:short)
-        _ = try msg.validated()
+        _ = try msg.validated(system:system)
         let encoded = try JSONEncoder().encode(msg)
         try require(encoded.count <= TunnelMessage.maxSize,"本地规则库过大")
         return encoded
     }
-    static func checkedPacket(directory: URL, short: Bool) throws -> Data {
+    static func checkedPacket(directory: URL, short: Bool, system:Bool = false) throws -> Data {
         try require(available,"请在设置中安装或修复整机服务")
-        if previousVersion, let obs = try parse(directory.appendingPathComponent("config.json"))["outbounds"] as? [JSON] {
+        try require(!system || supportsSystemProxy,"请先在「订阅与设置」中升级整机服务，才能使用系统代理")
+        if installedRevision == "1", let obs = try parse(directory.appendingPathComponent("config.json"))["outbounds"] as? [JSON] {
             for ob in obs {
                 let known = ["selector","urltest","direct","vless","shadowsocks"].contains(ob["type"] as? String ?? "")
                 try require(known && ob["network"] == nil && ob["transport"] == nil &&
                     (ob["tls"] as? JSON)?["alpn"] == nil, "该协议需要在设置中升级整机服务，也可以先使用本机端口")
             }
         }
-        return try packet(directory:directory,short:short)
+        return try packet(directory:directory,short:short,system:system)
     }
-    static func client(directory: URL, short: Bool) throws -> FileHandle {
-        let encoded = try checkedPacket(directory:directory,short:short)
+    static func client(directory: URL, short: Bool, system:Bool = false) throws -> FileHandle {
+        let encoded = try checkedPacket(directory:directory,short:short,system:system)
         try Task.checkCancellation()
         let fd = socket(AF_UNIX,SOCK_STREAM,0)
         try require(fd >= 0,"无法建立本地连接")
@@ -150,7 +159,7 @@ enum Tunnel {
         }
         try require(code == 0,"整机服务不可用，请在设置中修复")
         try Task.checkCancellation()
-        var size = UInt32(encoded.count).bigEndian
+        var size = UInt32(encoded.count | (system ? TunnelMessage.proxyFlag : 0)).bigEndian
         try fh.write(contentsOf:withUnsafeBytes(of:&size) {Data($0)})
         try fh.write(contentsOf:encoded)
         // The server waits for this final byte before starting the core.

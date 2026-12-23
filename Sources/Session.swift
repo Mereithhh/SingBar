@@ -136,6 +136,8 @@ enum LocalPort {
     private let process = Process()
     private var bridge: FileHandle?
     private var monitor: DispatchSourceRead?
+    private var proxyMonitor:ProxyMonitor?
+    private(set) var proxyLost = false
     private var waiters = [CheckedContinuation<Void,Never>]()
     private var handshake: Task<FileHandle, Error>?
     var isRunning: Bool { handshake != nil || bridge != nil || process.isRunning }
@@ -175,10 +177,15 @@ enum LocalPort {
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         p.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": Store.fm.homeDirectoryForCurrentUser.path]
-        if settings.link == .tun {
+        if settings.link.usesService {
             let dir = directory
+            let system = settings.link == .system
             let opening = Task.detached(priority:.userInitiated) {
-                try Tunnel.client(directory:dir,short:shortTest)
+                if system {
+                    try require(SystemProxy.current().map { !SystemProxy.busy($0) } == true,
+                                "当前网络已设置代理或自动配置，请先关闭原代理或使用仅本机端口")
+                }
+                return try Tunnel.client(directory:dir,short:shortTest,system:system)
             }
             handshake = opening
             let fh: FileHandle
@@ -224,6 +231,16 @@ enum LocalPort {
                 sawController = true
                 if await LocalPort.acceptsProxy(api.proxyPort) {
                     try require(isRunning && !stopped, "内核启动未完成")
+                    if settings.link == .system {
+                        guard let bridge else { throw Failure("系统代理服务未启动") }
+                        let watcher = try ProxyMonitor { [weak self] in
+                            self?.proxyLost = true
+                            self?.stop()
+                        }
+                        proxyMonitor = watcher
+                        try await watcher.activate(peer:bridge.fileDescriptor)
+                        try require(isRunning && !stopped,"系统代理启动中断")
+                    }
                     ready = true
                     return proxies
                 }
@@ -237,6 +254,8 @@ enum LocalPort {
     func stop() {
         guard !stopped else { return }
         stopped = true
+        proxyMonitor?.stop()
+        proxyMonitor = nil
         handshake?.cancel()
         if settings.link == .local { try? Store.fm.removeItem(at:lease) }
         if let bridge { shutdown(bridge.fileDescriptor,SHUT_WR) }
@@ -244,6 +263,8 @@ enum LocalPort {
     }
     private func bridgeClosed() {
         guard bridge != nil else { return }
+        proxyMonitor?.stop()
+        proxyMonitor = nil
         monitor?.cancel()
         monitor = nil
         bridge = nil

@@ -20,7 +20,7 @@ if [[ ! -x "$app/Contents/Helpers/sing-box" ]] || ! cmp -s "$core" "$app/Content
 fi
 clang -arch "$arch" -mmacosx-version-min=14 -Wall -Wextra -Werror -Os Sources/watch.c -o "$app/Contents/Helpers/SingWatch"
 clang -arch "$arch" -mmacosx-version-min=14 -Wall -Wextra -Werror -Os -c Helper/launch.c -o "$out/launch.o"
-xcrun swiftc -swift-version 5 -O -whole-module-optimization -target "$arch-apple-macos14.0" -parse-as-library -import-objc-header Helper/launch.h Helper/{Daemon,Gate}.swift "$out/launch.o" -o "$app/Contents/Helpers/SingTunnel"
+xcrun swiftc -swift-version 5 -D SINGBAR_HELPER -O -whole-module-optimization -target "$arch-apple-macos14.0" -parse-as-library -import-objc-header Helper/launch.h Helper/{Daemon,Gate,SplitDNS}.swift Sources/SystemProxy.swift "$out/launch.o" -o "$app/Contents/Helpers/SingTunnel"
 xcrun swiftc -swift-version 5 -O -whole-module-optimization -target "$arch-apple-macos14.0" -parse-as-library Helper/Gate.swift Sources/*.swift -o "$app/Contents/MacOS/SingBar"
 if [[ -f tools/Icon.swift ]]; then
   xcrun swift tools/Icon.swift "$out"

@@ -10,15 +10,10 @@ struct Welcome:View {
         guard !busy, draft.ready, model.sources.isEmpty else { return }
         model.update(link:draft.link,mode:draft.mode,adding:draft.resolvedName([]),connect:connect,preview:preview)
     }
-    private var primary:String {
-        if model.link == .local { return "校验并连接本机代理" }
-        if !model.serviceInstalled { return "校验后授权并连接整机" }
-        return "校验并连接整机"
-    }
     var body:some View {
         HStack(spacing:0) {
             introduction
-            VStack(alignment:.leading,spacing:19) {
+            VStack(alignment:.leading,spacing:13) {
                 HStack {
                     Text("添加第一个订阅").font(.system(size:24,weight:.semibold))
                     Spacer()
@@ -27,19 +22,21 @@ struct Welcome:View {
                 }
                 VStack(alignment:.leading,spacing:12) {
                     ImportFields(model:model,draft:draft,saveTitle:"仅保存",
-                                 connectTitle:model.link == .local ? "保存并连接本机代理" :
-                                     model.serviceInstalled ? "保存并连接整机" : "保存后授权并连接整机") {
+                                 connectTitle:"保存并" + model.welcomeAction) {
                         submit(connect:$1,preview:$0)
                     }
                     TextField("订阅名称（可选）",text:$draft.name)
                         .textFieldStyle(.roundedBorder).controlSize(.large)
                 }.disabled(busy)
                 Divider()
-                VStack(alignment:.leading,spacing:10) {
+                VStack(alignment:.leading,spacing:6) {
                     Text("连接方式").font(.headline)
                     mode(.local,icon:"cable.connector",hint:model.browser.binary == nil
                          ? "不改系统网络。在应用内指定 HTTP 或 SOCKS5 代理 \(model.endpoint)。"
                          : "可直接打开临时 Chrome。其他应用需指定代理 \(model.endpoint)。")
+                    mode(.system,icon:"globe",hint:model.proxySupported
+                         ? "让遵循系统设置的应用使用 HTTP 和 HTTPS 代理，断开后自动撤下。"
+                         : "浏览器跟随系统代理。首次需授权安装或升级服务，断开后自动撤下。")
                     mode(.tun,icon:"desktopcomputer",hint:model.serviceReady
                          ? "接管系统流量。已安装整机服务，连接时无需再次授权。"
                          : model.serviceInstalled ? "整机服务不可用，请先在更多设置中修复。"
@@ -65,10 +62,10 @@ struct Welcome:View {
                             .controlSize(.large).disabled(busy || !draft.ready)
                         Spacer()
                         Button { submit(connect:true) } label: {
-                            Label(primary,systemImage:"power").fontWeight(.semibold).padding(.horizontal,6)
+                            Label("校验后" + model.welcomeAction,systemImage:"power").fontWeight(.semibold).padding(.horizontal,6)
                         }.buttonStyle(.borderedProminent).controlSize(.large)
                             .keyboardShortcut(.return,modifiers:.command)
-                            .disabled(busy || !draft.ready || (model.link == .tun && model.serviceInstalled && !model.serviceReady))
+                            .disabled(busy || !draft.ready || (model.link.usesService && model.serviceInstalled && !model.serviceReady))
                     }
                 }.frame(height:36)
             }.padding(.horizontal,36).padding(.vertical,18).frame(maxWidth:690)
@@ -89,7 +86,7 @@ struct Welcome:View {
                 Spacer(minLength:2)
                 Image(systemName:selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(selected ? Palette.green : Color.secondary).font(.system(size:16))
-            }.padding(.horizontal,14).padding(.vertical,11)
+            }.padding(.horizontal,14).padding(.vertical,8)
                 .background(selected ? Palette.green.opacity(0.075) : Color.clear,in:RoundedRectangle(cornerRadius:12))
                 .overlay(RoundedRectangle(cornerRadius:12).stroke(selected ? Palette.green : .primary.opacity(0.14)))
                 .contentShape(Rectangle())

@@ -123,8 +123,17 @@ struct Index: Codable {
     }
 }
 enum Link: String, Codable, CaseIterable {
-    case tun = "整机 TUN"
     case local = "仅本机端口"
+    case system = "系统代理"
+    case tun = "整机 TUN"
+    var usesService:Bool { self != .local }
+    var connectedTitle:String {
+        switch self {
+        case .local: return "本机代理就绪"
+        case .system: return "系统代理已启用"
+        case .tun: return "整机已连接"
+        }
+    }
 }
 enum Routing: String, Codable, CaseIterable {
     case rule, global, direct
@@ -436,7 +445,7 @@ struct Store {
         // can identify applications on demand without taxing every new flow.
         config["outbounds"] = obs
         inputs[1]["listen_port"] = port
-        if settings.link == .local { inputs.removeFirst() }
+        if settings.link != .tun { inputs.removeFirst() }
         config["inbounds"] = inputs
         let token = UUID().uuidString + UUID().uuidString
         config["experimental"] = ["clash_api": ["external_controller": "127.0.0.1:\(apiPort)",

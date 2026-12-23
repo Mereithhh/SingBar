@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import SystemConfiguration
 
 @main enum TunnelService {
     private static let base = "/Library/PrivilegedHelperTools/com.mereith.SingBar"
@@ -50,16 +51,17 @@ import Darwin
         }
         return data
     }
-    private static func stage(_ peer: Int32, in dir: URL) throws -> Bool {
-        let count = try receive(4,peer).reduce(0) { $0 * 256 + Int($1) }
-        try TunnelMessage.check(count > 0 && count <= TunnelMessage.maxSize)
+    private static func stage(_ peer: Int32, in dir: URL) throws -> (short:Bool,system:Bool,zones:[String]) {
+        let header = try receive(4,peer).reduce(0) { $0 * 256 + Int($1) }
+        let (count,system) = try TunnelMessage.decodeLength(header)
         let message = try JSONDecoder().decode(TunnelMessage.self,from:receive(count,peer))
-        let config = try message.validated()
+        let config = try message.validated(system:system)
         try config.write(to:dir.appendingPathComponent("config.json"),options:.withoutOverwriting)
         for (name,data) in message.rules {
             try data.write(to:dir.appendingPathComponent(name),options:.withoutOverwriting)
         }
-        return message.shortTest
+        let zones = system ? [] : SplitDNS.zones(try JSONSerialization.jsonObject(with:config) as? TunnelMessage.Object ?? [:])
+        return (message.shortTest,system,zones)
     }
     private static func serve(_ peer: Int32) throws {
         let fm = FileManager.default
@@ -68,7 +70,7 @@ import Darwin
         if fm.fileExists(atPath:dir.path) { try fm.removeItem(at:dir) }
         try fm.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         defer { try? fm.removeItem(at:dir) }
-        let short = try stage(peer,in:dir)
+        let (short,system,zones) = try stage(peer,in:dir)
         let ready = try receive(1,peer)
         try TunnelMessage.check(ready == Data([1]))
         let core = Process()
@@ -83,8 +85,22 @@ import Darwin
         signal(SIGTERM,SIG_IGN)
         var ack: UInt8 = 1
         signal(SIGPIPE,SIG_IGN)
-        _ = Darwin.write(peer,&ack,1)
-        _ = watch_tunnel(peer,core.processIdentifier,short ? 1 : 0)
+        if Darwin.write(peer,&ack,1) == 1 {
+            if system {
+                // The client checks the authenticated controller and performs
+                // a SOCKS handshake before granting this final activation.
+                if (try? receive(1,peer)) == Data([2]), core.isRunning, let proxy = SystemProxy.activate() {
+                    withExtendedLifetime(proxy) {
+                        _ = watch_tunnel(peer,core.processIdentifier,short ? 1 : 0)
+                    }
+                }
+            } else {
+                let dns = SplitDNS.activate(zones)
+                withExtendedLifetime(dns) {
+                    _ = watch_tunnel(peer,core.processIdentifier,short ? 1 : 0)
+                }
+            }
+        }
         if core.isRunning {
             core.terminate()
             DispatchQueue.global().asyncAfter(deadline:.now()+4) {
