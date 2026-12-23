@@ -1,0 +1,258 @@
+import AppKit
+import Combine
+import Darwin
+
+@main @MainActor struct ReplayTest {
+    static func main() async throws {
+        umask(0o077)
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let args = CommandLine.arguments
+        let store = Store(root:URL(fileURLWithPath:args[2]),bin:URL(fileURLWithPath:args[1]).appendingPathComponent("Contents"))
+        try store.prepare()
+        try snapshots()
+        try device()
+        try demo(store)
+        try await library(store)
+        try await realCore(store,port:args[3])
+    }
+    static func library(_ parent:Store) async throws {
+        let store = Store(root:parent.root.appendingPathComponent("library"),bin:parent.bin)
+        try store.prepare()
+        let uri = "ss://aes-128-gcm:example@192.0.2.8:443#Example"
+        let first = try await store.update(link:uri)
+        try store.promote(first)
+        let m = Model(store)
+        m.setLink(.local)
+        m.changeSource { try store.renameSource("Home") }
+        let two = "trojan://example@192.0.2.10:443?type=ws&path=%2Fws&host=example.org&sni=example.org&alpn=h2#Two"
+        m.update(link:String(repeating:"# fixture\n",count:14000)+two,adding:"Work")
+        for await busy in m.$syncing.values where !busy { break }
+        precondition(m.error == nil && m.sources.count == 2 && m.link == .tun)
+        let work = m.sources[0]
+        precondition(work.name == "Work" && m.profile?.local == true && !m.canUndo)
+        m.update(link:uri)
+        for await busy in m.$syncing.values where !busy { break }
+        precondition(m.canUndo && m.sources[0].id == work.id && m.sources[0].current != work.current)
+        m.rollback()
+        precondition(m.sources[0].current == work.current)
+        m.update(link:"https://127.0.0.1/never-echo")
+        for await busy in m.$syncing.values where !busy { break }
+        precondition(m.error != nil && !m.error!.contains("never-echo") && m.sources[0].current == work.current)
+        m.changeSource { try store.selectSource("legacy") }
+        precondition(m.link == .local && m.sources[0].name == "Home" && !m.canUndo)
+        m.phase = .on
+        m.update(link:two,adding:"Backup")
+        for await busy in m.$syncing.values where !busy { break }
+        m.changeSource { try store.removeSource(work.id) }
+        precondition(m.sources.count == 3 && m.sources.first?.current == first)
+        m.phase = .off
+        m.changeSource { try store.removeSource(work.id) }
+        let path = try store.directory(work.current)
+        precondition(!Store.fm.fileExists(atPath:path.path) && m.sources.count == 2)
+        for source in m.sources { m.changeSource { try store.removeSource(source.id) } }
+        precondition(m.sources.isEmpty && store.index == nil && m.profile == nil)
+        print("large import, legacy settings, add while connected, switch, rename, rollback, failed update and delete OK")
+    }
+    static func frame(_ time:Date,_ rows:[JSON],_ total:Double) throws -> Frame {
+        let source:JSON = ["connections":rows,"downloadTotal":total,"uploadTotal":total]
+        return try Frame(bytes:JSONSerialization.data(withJSONObject:source),at:time)
+    }
+    static func snapshots() throws {
+        let start = Date(timeIntervalSince1970:1600000000)
+        func row(_ n:Int,_ down:Double,_ up:Double) -> JSON {
+            ["id":String(n),"metadata":["host":"example.org","destinationPort":443,"network":"tcp","type":"mixed"] as JSON,
+             "start":start.ISO8601Format(),"chains":["A","Group"],"download":down,"upload":up]
+        }
+        let dash = Dashboard()
+        dash.receive(try frame(start,(0..<12).map { row($0,500,900) },0))
+        var next = (0..<12).map { row($0,500.0+Double($0),930.0-Double($0)) }
+        next[4] = row(4,1,10000000) // reset on one side invalidates this interval
+        var fresh = row(12,80,2); fresh["start"] = start.addingTimeInterval(1).ISO8601Format()
+        var stale = row(13,1e6,1e6); stale["start"] = start.addingTimeInterval(-1000).ISO8601Format()
+        dash.receive(try frame(start.addingTimeInterval(2),next.reversed()+[fresh,stale],500))
+        precondition(dash.replay == nil && dash.rankingDown && dash.contributors.first?.row.id == "12")
+        dash.chartMode = .down; dash.showPeak()
+        precondition(dash.contributors.map(\.id) == ["12","11","10","9","8"])
+        precondition(dash.contributors.first?.rate.down == 40)
+        dash.chartMode = .up
+        precondition(dash.contributors.map(\.id) == ["0","1","2","3","5"])
+        let pinned = dash.pinned
+        dash.traffic.interrupt()
+        dash.receive(try frame(start.addingTimeInterval(3),[],9999))
+        dash.receive(try frame(start.addingTimeInterval(10),[],12345))
+        precondition(dash.traffic.samples.count == 1 && dash.pinned == pinned)
+        dash.receive(try frame(start.addingTimeInterval(11),[],12345))
+        precondition(dash.timeline.count == 1 && dash.pinned == pinned)
+        dash.receive(try frame(start.addingTimeInterval(903),[],12345))
+        precondition(dash.pinned == nil && dash.replay == nil)
+        print("download, upload, new rows, reset counters, gaps, pin and expiry OK")
+        var mixed = Traffic()
+        mixed.append(try frame(start,[row(0,200,0),row(1,10,0),row(2,50,0)],260))
+        mixed.append(try frame(start.addingTimeInterval(1),[row(2,80,0),row(1,60,0)],340))
+        precondition(mixed.recent.map(\.id) == ["0"])
+        precondition(mixed.samples.last?.leaders.map(\.id) == ["1","2"])
+        precondition(mixed.samples.last?.leaders.map(\.rate.down) == [50,30])
+        mixed.append(try frame(start.addingTimeInterval(2),[row(0,200,0)],340))
+        precondition(mixed.recent.map(\.id) == ["2","1"] && mixed.samples.last?.leaders.isEmpty == true)
+        print("reordered, ended and reappearing connections share one index OK")
+        let group = Group(tag:"Group",type:"select",members:["A","B"],url:nil,probes:nil,interval:nil)
+        var ticket = RouteChange(target:pinned!.leaders[0].row,group:group,previous:"A",selected:"B",since:start.addingTimeInterval(1))
+        var candidate = row(20,12,25); candidate["chains"] = ["C","B","Group"]
+        ticket.observe(try frame(start,[candidate],20).rows)
+        precondition(ticket.evidence == nil && ticket.different == nil)
+        candidate["start"] = start.addingTimeInterval(2).ISO8601Format()
+        var other = candidate; other["metadata"] = ["host":"example.org","destinationPort":80,"type":"mixed","network":"tcp"] as JSON
+        ticket.observe(try frame(start,[other],20).rows)
+        precondition(ticket.evidence == nil && ticket.different == nil)
+        other = candidate; other["chains"] = ["B","C","Group"]
+        ticket.observe(try frame(start,[other],20).rows)
+        precondition(ticket.evidence == nil && ticket.different != nil)
+        ticket.observe(try frame(start,[candidate],20).rows)
+        precondition(ticket.evidence?.exit == "C")
+        print("stale, wrong port, wrong next hop and nested group OK")
+    }
+    static func device() throws {
+        let start = Date()
+        var traffic = Traffic()
+        let baseline = Transfer(down:5e9,up:30)
+        let later = Transfer(down:5e9+4096,up:130)
+        traffic.appendDevice(["en0":baseline],at:start)
+        traffic.appendDevice(["en0":later,"en1":later],at:start.addingTimeInterval(2))
+        precondition(traffic.rate == Transfer(down:2048,up:50) && traffic.latest?.ports.count == 1)
+        traffic.appendDevice(["en0":baseline],at:start.addingTimeInterval(3))
+        precondition(traffic.rate == nil)
+        traffic.interrupt()
+        traffic.appendDevice(["en0":later],at:start.addingTimeInterval(4))
+        precondition(traffic.rate == nil && traffic.totals == Transfer(down:4096,up:100))
+        let counters = try DeviceTraffic.read()
+        print("64-bit device counters, new interface, reset and pause OK, sampled ports:",counters.count)
+    }
+    static func demo(_ store:Store) throws {
+        let model = Model(store), dash = try ReplayDemo.make()
+        precondition(dash.contributors.first?.row.host == "github.com")
+        guard let target = dash.contributors.first?.row,let group = dash.exampleGroup else { fatalError() }
+        let time = dash.replay!.time
+        dash.stepReplay(-1); precondition(dash.replay?.time != time)
+        dash.stepReplay(1); precondition(dash.replay?.time == time)
+        dash.switchRoute(target,model:model,group:group,from:group.members[0],to:group.members[1])
+        precondition(dash.change?.evidence == nil)
+        ReplayDemo.simulate(dash,ticket:dash.change!)
+        precondition(dash.change?.evidence?.exit == group.members[1])
+        dash.undoRoute(model:model)
+        precondition(dash.change == nil && !model.applying && !FileManager.default.fileExists(atPath:store.prefsURL.path))
+        dash.closeWindow()
+        precondition(dash.traffic.samples.isEmpty && dash.replay == nil)
+        print("offline demo, stepping, verification, undo and no preference writes OK")
+    }
+    static func openEcho(_ port:String) -> Int32 {
+        let fd = socket(AF_INET,SOCK_STREAM,0)
+        var timeout = timeval(tv_sec:4,tv_usec:0)
+        setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,socklen_t(MemoryLayout.size(ofValue:timeout)))
+        var addr=sockaddr_in()
+        addr.sin_family=sa_family_t(AF_INET)
+        addr.sin_port=UInt16(17897).bigEndian
+        addr.sin_addr=in_addr(s_addr:inet_addr("127.0.0.1"))
+        let ok=withUnsafePointer(to:&addr) { p in p.withMemoryRebound(to:sockaddr.self,capacity:1) {
+            Darwin.connect(fd,$0,socklen_t(MemoryLayout<sockaddr_in>.size))
+        } }
+        precondition(ok==0)
+        let request = "CONNECT 127.0.0.1:\(port) HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\n\r\n"
+        precondition(request.withCString { Darwin.write(fd,$0,request.utf8.count) } == request.utf8.count)
+        var header = [UInt8](), byte:UInt8 = 0
+        while !header.suffix(4).elementsEqual([13,10,13,10]) {
+            precondition(header.count<4096 && recv(fd,&byte,1,0)==1)
+            header.append(byte)
+        }
+        precondition(String(decoding:header,as:UTF8.self).contains("200"))
+        echo(fd)
+        return fd
+    }
+    static func echo(_ fd:Int32) {
+        var b:UInt8 = 34
+        precondition(Darwin.write(fd,&b,1)==1 && Darwin.read(fd,&b,1)==1 && b == 34)
+    }
+    static func download(_ api:Controller,fd:Int32,connection:Connection) async {
+        let dash = Dashboard(monitorDevice:true)
+        dash.bind(api)
+        dash.visible = true
+        for await frame in dash.$traffic.values where frame.last != nil { break }
+        let original = dash.traffic.totals.down
+        let reader = Task.detached {
+            var request:UInt8 = 68
+            precondition(Darwin.write(fd,&request,1) == 1)
+            var remaining = 5*1024*1024
+            var buffer = [UInt8](repeating:0,count:65536)
+            while remaining > 0 {
+                let n = recv(fd,&buffer,buffer.count,0)
+                precondition(n > 0)
+                remaining -= n
+            }
+        }
+        var ticks = 0
+        for await frame in dash.$traffic.values {
+            guard let rate = frame.rate else { continue }
+            precondition(!dash.onDevice && dash.replay == nil)
+            if rate.down > 0 {
+                guard let leader = dash.contributors.first else { fatalError("no live download leader") }
+                precondition(leader.row.id == connection.id && leader.rate.down > 0 && dash.rankingDown)
+                if ticks == 0 { dash.inspecting = leader.row }
+                precondition(dash.inspecting?.id == connection.id)
+                ticks += 1
+            } else if ticks > 0 {
+                precondition(frame.totals.down-original == 5242880 && dash.contributors.isEmpty)
+                break
+            }
+        }
+        await reader.value
+        precondition(ticks >= 3)
+        dash.visible = false
+        dash.bind(nil)
+        precondition(dash.onDevice && dash.traffic.samples.isEmpty && dash.inspecting == nil)
+        print("automatic live download: 5242880 bytes,",ticks,"nonzero samples, stable inspector, zero after completion OK")
+    }
+    static func realCore(_ store:Store,port:String) async throws {
+        let id = String(repeating:"a",count:24), dir = try store.directory(id)
+        try Store.fm.createDirectory(at:dir,withIntermediateDirectories:false)
+        let group = Group(tag:"Group",type:"select",members:["A","B"],url:nil,probes:nil,interval:nil)
+        let profile = Profile(groups:[group],primary:group.id,nodeCount:2,ruleCount:1,updated:Date().timeIntervalSince1970)
+        try save(profile,dir.appendingPathComponent("meta.json"))
+        let obs:[JSON] = [["type":"selector","tag":"Group","outbounds":["A","B"]],["type":"direct","tag":"A"],["type":"direct","tag":"B"]]
+        let cfg:JSON = ["inbounds":[["type":"tun"],["type":"mixed","listen":"127.0.0.1","tag":"test"]],
+                        "outbounds":obs,"route":["final":"Group"]]
+        try write(try JSONSerialization.data(withJSONObject:cfg),dir.appendingPathComponent("profile.json"))
+        try store.promote(id)
+        let m = Model(store,ports:(17897,19098)),dash = Dashboard()
+        m.setLink(.local); m.toggle()
+        for await phase in m.$phase.values where phase == .on || phase == .off { break }
+        precondition(m.online && m.current[group.id] == "A")
+        defer { m.active?.stop() }
+        let api = m.active!.api
+        dash.bind(api)
+        dash.receive(try await api.frame().0)
+        let first = openEcho(port); defer { close(first) }
+        dash.receive(try await api.frame().0)
+        dash.showPeak()
+        guard let row = dash.contributors.first?.row else { fatalError("real echo missing from replay") }
+        precondition(row.route == ["Group","A"])
+        dash.switchRoute(row,model:m,group:group,from:"A",to:"B")
+        for await busy in m.$applying.values where !busy { break }
+        dash.receive(try await api.frame().0)
+        precondition(m.current[group.id] == "B" && dash.change != nil && dash.change?.evidence == nil)
+        let second = openEcho(port); defer { close(second) }
+        dash.receive(try await api.frame().0)
+        precondition(dash.change?.evidence?.exit == "B" && dash.contributors.first?.row.exit == "A")
+        echo(first);echo(second)
+        dash.undoRoute(model:m)
+        for await busy in m.$applying.values where !busy { break }
+        let state = try await api.proxies()
+        precondition(state[group.id]?["now"] as? String == "A" && store.prefs.choices[group.id] == "A" && dash.change == nil)
+        dash.switchRoute(row,model:m,group:group,from:"B",to:"A")
+        for await busy in m.$applying.values where !busy { break }
+        precondition(dash.change == nil && m.error != nil)
+        await download(api,fd:first,connection:row)
+        m.disconnect()
+        for await phase in m.$phase.values where phase == .off { break }
+        dash.bind(nil)
+        print("real sing-box: A stayed open, B verified from fresh echo, undo to A, stale switch refused OK")
+    }
+}

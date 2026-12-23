@@ -1,0 +1,53 @@
+# SingBar
+
+**Which app is downloading, which route did it take, and did the switch work?** Follow a spike on your Mac from the live chart to a connection, then verify the next request.
+
+[简体中文](README.md) · [Measurements](docs/measurements.md) · [Issues](https://github.com/Mereithhh/SingBar/issues)
+
+![Live chart, per-exit totals and active downloads with synthetic data](docs/overview.png)
+
+SingBar is an independent SwiftUI and AppKit menu bar client for macOS, powered by [sing-box](https://github.com/SagerNet/sing-box). The interface is in Simplified Chinese. Bring your own subscription or nodes. All screenshots use synthetic traffic.
+
+## Build and try it
+
+The first public release ships source. The app is built and signed ad hoc on your Mac. There is no Developer ID signed or notarized download. Requires macOS 14+, recent Xcode Command Line Tools, and [Homebrew](https://brew.sh/). Tested on Apple silicon.
+
+```sh
+brew install sing-box
+git clone --depth 1 --branch v1.7.0 https://github.com/Mereithhh/SingBar.git
+make -C SingBar install
+```
+
+The build copies your installed [sing-box executable](https://formulae.brew.sh/formula/sing-box) with Clash API and gVisor support. The installer opens `~/Applications/SingBar.app`. Disconnect before updating.
+
+1. Try **查看示例** for an interactive demo with no network changes. Drag the timeline, inspect a connection, switch its group and undo.
+2. Open **订阅与设置** to add a public HTTPS URL, paste text or import a UTF-8 file.
+3. Pick **仅本机端口** for a local HTTP or SOCKS5 proxy on `127.0.0.1:7897`, then click **连接**. Configure the application you want to proxy.
+4. For system routing, disconnect and quit other tunnel clients first. **整机 TUN** installs an on-demand helper with administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
+
+## Follow a request
+
+![Inspect an active connection and its routing decision](docs/inspector.png)
+
+Live downloads update automatically. Select an exit to filter connections or scrub back up to 15 minutes. Existing connections can keep using an old exit. After changing a group, open a new connection to the same destination to verify the new route. You can undo the change.
+
+The chart uses network interface counters when disconnected and core traffic when connected. Very short flows may fall between samples. The app pauses sampling when the window is minimized or occluded, and discards the in-memory timeline when the window closes.
+
+## Import boundaries
+
+SingBar converts supported inputs locally. Each source has separate preferences and a previous version for rollback. The selected remote source refreshes every 12 hours by default. Server-provided intervals, usage and expiry are supported. Switch sources while disconnected.
+
+- Plain or Base64 lists of common Shadowsocks, VLESS, VMess, Trojan, TUIC and Hysteria2 links.
+- Clash YAML with inline nodes, basic selectors, automatic groups, ordered fallback and common domain, port, network and IP rules.
+- A subset of sing-box JSON outbounds and routing. SingBar supplies its own listeners, controller, system DNS and probe target.
+- Up to 2 MiB and 500 nodes per profile. HTTPS subscription URLs must be public and serve the response directly.
+
+Remote proxy providers, arbitrary plugins, custom DNS, YAML aliases and disabled certificate verification are outside the generic importer's scope. Some vendor-specific fields are ignored. Check behavior before migrating. **仅节点** explicitly drops original groups, rules and DNS, bypasses private IPs and sends other traffic to the selected node.
+
+Credentials are stored in plaintext in a user-private directory. See [security notes](SECURITY.md). Remove the helper via **订阅与设置 → 整机服务 → 卸载** before deleting the app.
+
+## Contribute
+
+`make test` runs local conversion, loopback relay and live chart tests with Python 3. No subscription or elevation is required. Keep ports 17897 and 19098 free. Use `make preview` for synthetic screenshots and `make bench` for the UI data pipeline benchmark.
+
+Copyright © 2026 Mereithhh and SingBar contributors. [GNU GPL version 3 or later](LICENSE), without warranty. SingBar is independent of SagerNet. The separately installed engine has its own [license and naming terms](https://github.com/SagerNet/sing-box/blob/testing/LICENSE).

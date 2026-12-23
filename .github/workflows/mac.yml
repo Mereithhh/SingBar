@@ -1,0 +1,19 @@
+name: macOS
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the proxy core
+        run: brew install sing-box && sing-box version
+      - name: Build, validate subscriptions and route loopback traffic
+        run: make test

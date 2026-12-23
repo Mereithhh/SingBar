@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>SingBar</string>
+  <key>CFBundleDisplayName</key><string>SingBar</string>
+  <key>CFBundleIdentifier</key><string>com.mereith.SingBar</string>
+  <key>CFBundleExecutable</key><string>SingBar</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.7.0</string>
+  <key>CFBundleVersion</key><string>8</string>
+  <key>CFBundleIconFile</key><string>SingBar</string>
+  <key>LSUIElement</key><true/>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>按订阅分流到你的局域网服务。</string>
+</dict>
+</plist>

@@ -1,0 +1,15 @@
+.PHONY: all install test preview bench
+all:
+	bash tools/build.sh
+install: all
+	bash tools/install.sh
+test: all
+	/usr/bin/ruby --disable-gems Tests/rules.rb
+	/usr/bin/ruby --disable-gems Tests/portable.rb
+	python3 -B Tests/installer.py
+	python3 -B Tests/datagrams.py
+	bash Tests/replay.sh
+preview: all
+	bash Tests/preview.sh
+bench:
+	bash Tests/bench-ui.sh

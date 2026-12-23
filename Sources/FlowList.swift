@@ -1,0 +1,199 @@
+import SwiftUI
+import AppKit
+
+struct QueryField: View {
+    @Binding var text: String
+    var prompt = "域名、应用、规则或出口"
+    @FocusState private var focused: Bool
+    var body: some View {
+        HStack(spacing:7) {
+            Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt,text:$text).textFieldStyle(.plain).focused($focused)
+                .onExitCommand { text = ""; focused = false }
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).accessibilityLabel("清除搜索")
+            } else { Text("⌘F").font(.system(size:11)).foregroundStyle(.tertiary) }
+        }.padding(.horizontal,10).frame(height:32).background(Palette.muted,in:RoundedRectangle(cornerRadius:9))
+         .background(Button("") { focused = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true))
+    }
+}
+
+struct FlowList: View {
+    @ObservedObject var dash: Dashboard
+    var online: Bool
+    private func header(_ label: String, _ key: Dashboard.SortKey) -> some View {
+        Button {
+            if dash.sortBy == key { dash.descending.toggle() }
+            else { dash.sortBy = key; dash.descending = key != .host && key != .route }
+        } label: {
+            HStack(spacing:3) {
+                Text(label)
+                if dash.sortBy == key { Image(systemName:dash.descending ? "arrow.down" : "arrow.up").font(.system(size:9)) }
+            }
+        }.buttonStyle(.plain)
+    }
+    var body: some View {
+        let rows = dash.rows
+        VStack(alignment:.leading,spacing:0) {
+            HStack {
+                Picker("连接分类",selection:$dash.filter) {
+                    ForEach(FlowFilter.allCases,id:\.self) { f in Text(f.rawValue).tag(f) }
+                }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:270)
+                Spacer()
+                QueryField(text:$dash.search).frame(maxWidth:290)
+            }.padding(14)
+            if let bucket = dash.exitFilter {
+                Button {
+                    dash.exitFilter = nil
+                } label: {
+                    HStack(spacing:6) {
+                        Text("出口 · " + bucket.exits.sorted().joined(separator:"、")).lineLimit(1)
+                        Image(systemName:"xmark.circle.fill")
+                    }.font(.system(size:12)).foregroundStyle(Palette.green)
+                }.buttonStyle(.plain).padding(.horizontal,16).padding(.bottom,10)
+                    .help("清除出口筛选")
+            }
+            HStack(spacing:10) {
+                header("目的地",.host).frame(maxWidth:.infinity,alignment:.leading)
+                if dash.chosen == nil { Text("命中规则").frame(maxWidth:.infinity,alignment:.leading) }
+                header("实际出口",.route).frame(width:126,alignment:.leading)
+                header("累计下载",.down).frame(width:78,alignment:.trailing)
+                header("累计上传",.up).frame(width:78,alignment:.trailing)
+                if dash.chosen == nil { header("开始时间",.start).frame(width:64,alignment:.trailing) }
+            }.captionLabel().padding(.horizontal,18).frame(height:30).background(Palette.muted)
+            if rows.isEmpty {
+                VStack(spacing:9) {
+                    Image(systemName:online ? "waveform.path.ecg" : "cable.connector.slash").font(.system(size:23))
+                    Text(!online ? "连接后查看每条请求的去向" : dash.paused ? "已暂停采样" :
+                            dash.filter == .ended ? "暂无已结束的采样连接" : dash.search.isEmpty && dash.exitFilter == nil ? "等待新连接" : "没有匹配的连接")
+                        .font(.system(size:13,weight:.medium))
+                }.foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing:0) {
+                        ForEach(rows) { row in
+                            Button { dash.focus(row) } label: { flow(row) }
+                                .buttonStyle(.plain).help(row.host + " · " + row.path)
+                                .contextMenu {
+                                    Button("查看分流详情") { dash.focus(row) }
+                                    Button("复制地址") { copyValue(row.host) }
+                                    Button("复制出口链") { copyValue(row.path) }
+                                }
+                            Divider().padding(.horizontal,18)
+                        }
+                    }
+                }
+            }
+            Divider()
+            HStack {
+                Text("\(rows.count) 条")
+                Spacer()
+                if dash.filter == .ended {
+                    Text("最近 15 分钟 · 最多 256 条")
+                } else {
+                    Text("已识别应用 \(rows.filter { !$0.process.isEmpty || $0.matchedApp != nil }.count) 条")
+                    Text(dash.lookupNote ?? (dash.paused ? "暂停采样" : "每秒采样"))
+                }
+            }.captionLabel().frame(height:33).padding(.horizontal,16)
+        }.panelSurface()
+    }
+    private func flow(_ row: Connection) -> some View {
+        HStack(spacing:10) {
+            HStack(spacing:9) {
+                Image(systemName:row.direct ? "arrow.up.right" : "arrow.triangle.branch")
+                    .font(.system(size:12,weight:.medium)).foregroundStyle(row.direct ? Color.secondary : Palette.green)
+                    .frame(width:26,height:26)
+                    .background(row.direct ? Palette.muted : Palette.green.opacity(0.10),in:RoundedRectangle(cornerRadius:8))
+                VStack(alignment:.leading,spacing:2) {
+                    Text(row.host).font(.system(size:12.5,weight:.medium)).lineLimit(1).truncationMode(.middle)
+                    Text([row.app,row.transport,row.inbound].filter { !$0.isEmpty }.joined(separator:" · "))
+                        .font(.system(size:10.5)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading)
+            if dash.chosen == nil {
+                Text(row.rule).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    .frame(maxWidth:.infinity,alignment:.leading).help(row.rule)
+            }
+            Text(row.exit).lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(row.direct ? Color.secondary : Palette.green)
+                .frame(width:126,alignment:.leading)
+            Text(Transfer.display(row.bytes.down)).frame(width:78,alignment:.trailing)
+            Text(Transfer.display(row.bytes.up)).frame(width:78,alignment:.trailing)
+            if dash.chosen == nil {
+                Text(TimeText.timestamp(row.started)).foregroundStyle(.secondary).frame(width:64,alignment:.trailing)
+            }
+        }.font(.system(size:11.5)).monospacedDigit().lineLimit(1)
+            .padding(.horizontal,18).frame(height:48)
+            .background(row.id == dash.selected ? Palette.green.opacity(0.11) : .clear).contentShape(Rectangle())
+    }
+}
+
+func copyValue(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text,forType:.string)
+}
+struct FlowDetails: View {
+    @ObservedObject var dash: Dashboard
+    @ObservedObject var model: Model
+    let item: Connection
+    private var groups:[Group] {
+        item.route.compactMap { name in model.profile?.groups.first { $0.tag == name } }
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            HStack {
+                Text("分流详情").font(.headline)
+                Spacer()
+                Button { dash.selected = nil } label: { Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("收起详情")
+            }
+            ScrollView {
+                VStack(alignment:.leading,spacing:16) {
+                    detail("目的地",item.host)
+                    detail("连接地址",item.destination)
+                    detail(item.matchedApp == nil ? "应用" : "应用 · 系统匹配",
+                           item.app.isEmpty ? (dash.locating ? "正在识别…" : "未识别") : item.app)
+                    detail("协议与入口",[item.transport,item.inbound].filter { !$0.isEmpty }.joined(separator:" · "))
+                    detail("命中规则",item.explanation)
+                    DisclosureGroup("规则原文") {
+                        Text(item.rule).textSelection(.enabled).font(.system(size:11,design:.monospaced))
+                    }.font(.system(size:12))
+                    Button { dash.follow(item) } label: {
+                        Label(item.ruleKey == "final" ? "查看分流规则" : "定位规则",systemImage:"list.bullet.rectangle")
+                    }.buttonStyle(.borderless)
+                    detail("出口链",item.path)
+                    if groups.contains(where:\.adjustable) {
+                        RouteControls(model:model,dash:dash,row:item)
+                    }
+                    ForEach(groups) { group in
+                        Button {
+                            dash.follow(item,group:group)
+                            model.inspect()
+                        } label: {
+                            HStack {
+                                Text(group.adjustable ? "查看" : group.ordered ? "按序" : "测速").captionLabel()
+                                Text(group.tag).lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Image(systemName:"chevron.right")
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).foregroundStyle(Palette.green).help("查看策略组 · " + group.tag)
+                    }
+                    detail("开始时间",TimeText.timestamp(item.started))
+                    detail("传输量","↓ " + Transfer.display(item.bytes.down) + "     ↑ " + Transfer.display(item.bytes.up))
+                }.frame(maxWidth:.infinity,alignment:.leading)
+            }
+            if item.active {
+                Button("断开这条连接",role:.destructive) { dash.closeSelected(item.id) }
+                    .controlSize(.large).disabled(dash.paused)
+            } else { Label("连接已结束",systemImage:"clock").foregroundStyle(.secondary) }
+        }.padding(17).frame(width:242).panelSurface()
+    }
+    private func detail(_ label: String,_ value: String) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text(label).captionLabel()
+            Text(value).font(.system(size:12.5,weight:.medium)).lineLimit(6)
+                .textSelection(.enabled).fixedSize(horizontal:false,vertical:true).help(value)
+        }
+    }
+}

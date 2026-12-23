@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp="${SINGBAR_TMP:-$PWD/build/tests}"
+mkdir -p "$tmp"
+files=()
+for f in Sources/*.swift; do
+    [[ "$f" == Sources/App.swift || "$f" == Sources/Migration.swift ]] || files+=("$f")
+done
+xcrun swiftc -swift-version 5 -whole-module-optimization -target "$(uname -m)-apple-macos14.0" \
+    -parse-as-library Helper/Gate.swift "${files[@]}" Tests/ReplayTest.swift -o "$tmp/replay-test"
+python3 - "$tmp/replay-test" "${1:-${SINGBAR_BUILD:-$PWD/build}/SingBar.app}" "$tmp" <<'PY'
+import socketserver,subprocess,sys,tempfile,threading,time
+class Echo(socketserver.BaseRequestHandler):
+    def handle(self):
+        with self.request as sock:
+            sock.settimeout(15)
+            while data:=sock.recv(1024):
+                if data==b'D':
+                    block=b'x' * 65536
+                    for _ in range(80):
+                        sock.sendall(block)
+                        time.sleep(.05)  # pace the download across multiple real samples
+                else:
+                    sock.sendall(data)
+with tempfile.TemporaryDirectory(dir=sys.argv[3],prefix='replay-') as scratch, \
+     socketserver.ThreadingTCPServer(('127.0.0.1',0),Echo) as server:
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    subprocess.run([*sys.argv[1:3],scratch,str(server.server_address[1])],check=True,timeout=25)
+    server.shutdown()
+PY

@@ -1,0 +1,221 @@
+import Foundation
+import Darwin
+
+struct Controller {
+    let port: Int
+    let token: String
+    var proxyPort = 7897
+    private static let http: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.connectionProxyDictionary = [:]
+        c.urlCache = nil
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        c.httpMaximumConnectionsPerHost = 6
+        return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
+    }()
+    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    func call(_ path: String, _ method: String = "GET", body: JSON? = nil,
+              query: [URLQueryItem] = [], timeout: Double = 2) async throws -> JSON {
+        let bytes = try await request(path,method,body:body,query:query,timeout:timeout)
+        if bytes.isEmpty { return [:] }
+        return try JSONSerialization.jsonObject(with: bytes) as? JSON ?? [:]
+    }
+    func request(_ path: String, _ method: String = "GET", body: JSON? = nil,
+                 query: [URLQueryItem] = [], timeout: Double = 2) async throws -> Data {
+        var parts = URLComponents()
+        parts.scheme = "http"
+        parts.host = "127.0.0.1"
+        parts.port = port
+        parts.path = path
+        parts.queryItems = query.isEmpty ? nil : query
+        guard let url = parts.url else { throw Failure("组名无效") }
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.httpMethod = method
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (bytes, response) = try await Self.http.data(for: req)
+        try require((response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } == true, "内核拒绝请求")
+        return bytes
+    }
+
+    func proxies() async throws -> [String: JSON] {
+        guard let list = try await call("/proxies")["proxies"] as? [String: JSON] else {
+            throw Failure("无法读取策略组")
+        }
+        return list
+    }
+    func select(_ group: String, _ name: String) async throws {
+        _ = try await call("/proxies/" + group, "PUT", body: ["name": name])
+    }
+    func mode(_ value: Routing) async throws {
+        _ = try await call("/configs", "PATCH", body: ["mode": value.rawValue])
+        let actual = try await call("/configs")["mode"] as? String
+        try require(actual?.lowercased() == value.rawValue, "模式切换未生效")
+    }
+    func delay(_ tag: String, url: String) async -> Int? {
+        let r = try? await call("/proxies/" + tag + "/delay", query:
+            [URLQueryItem(name: "timeout", value: "4500"), URLQueryItem(name: "url", value: url)], timeout: 6)
+        guard let ms = r?["delay"] as? Int, ms > 0 else { return nil }
+        return ms
+    }
+}
+
+enum LocalPort {
+    static func available(_ port: Int) -> Bool {
+        guard (1...65535).contains(port) else { return false }
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        // Match the Go listener's socket options. TIME_WAIT is not a live listener.
+        var reuse: Int32 = 1
+        guard setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size)) == 0 else { return false }
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = UInt16(port).bigEndian
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        return withUnsafePointer(to: &addr) { p in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+            }
+        }
+    }
+}
+
+@MainActor final class Session {
+    let directory: URL
+    let id: String
+    let settings: Preferences
+    let api: Controller
+    private let process = Process()
+    private var bridge: FileHandle?
+    private var monitor: DispatchSourceRead?
+    private var waiters = [CheckedContinuation<Void,Never>]()
+    private var handshake: Task<FileHandle, Error>?
+    var isRunning: Bool { handshake != nil || bridge != nil || process.isRunning }
+    let store: Store
+    var onExit: (() -> Void)?
+    private(set) var stopped = false
+    private(set) var ready = false
+    private var lease: URL { directory.appendingPathComponent("lease") }
+    init(store: Store, id: String, settings: Preferences, port: Int = 7897, apiPort: Int = 19097) throws {
+        try require(LocalPort.available(port), "端口 \(port) 已占用，请先退出正在使用它的代理")
+        try require(LocalPort.available(apiPort), "控制端口 \(apiPort) 已占用")
+        self.store = store
+        self.settings = settings
+        self.id = id
+        let (dir, token) = try store.makeRun(id: id, settings: settings, port: port, apiPort: apiPort)
+        self.directory = dir
+        self.api = Controller(port: apiPort, token: token, proxyPort: port)
+    }
+    // Read-only lifecycle for an already running release. The original process
+    // retains the lease, and only an explicit disconnect may end that process.
+    init(reading directory: URL, store: Store, id:String, settings:Preferences, token:String) {
+        self.directory = directory
+        self.store = store
+        self.id = id
+        self.settings = settings
+        self.api = Controller(port:19097,token:token)
+        self.ready = true
+        self.stopped = true
+    }
+    @discardableResult func start(shortTest: Bool = false) async throws -> [String:JSON] {
+        guard !stopped else { throw CancellationError() }
+        let owner = getpid()
+        let p = process
+        p.currentDirectoryURL = directory
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        p.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": Store.fm.homeDirectoryForCurrentUser.path]
+        if settings.link == .tun {
+            let dir = directory
+            let opening = Task.detached(priority:.userInitiated) {
+                try Tunnel.client(directory:dir,short:shortTest)
+            }
+            handshake = opening
+            let fh: FileHandle
+            do { fh = try await opening.value }
+            catch {
+                handshake = nil
+                try? Store.fm.removeItem(at:dir)
+                releaseWaiters()
+                throw error
+            }
+            handshake = nil
+            // A cancellation can arrive after the service accepts the start.
+            // In this case we still own a live tunnel until the peer closes.
+            bridge = fh
+            let source = DispatchSource.makeReadSource(fileDescriptor:fh.fileDescriptor,queue:.main)
+            source.setEventHandler { [weak self] in
+                Task { @MainActor in self?.bridgeClosed() }
+            }
+            source.setCancelHandler { try? fh.close() }
+            monitor = source
+            source.resume()
+            if stopped {
+                shutdown(fh.fileDescriptor,SHUT_WR)
+                await waitForExit()
+                throw CancellationError()
+            }
+        } else {
+            p.executableURL = store.watch
+            p.arguments = [String(owner), lease.path, store.core.path, "config.json"]
+            guard !stopped else { throw CancellationError() }
+            let dir = directory
+            p.terminationHandler = { [weak self] _ in
+                try? Store.fm.removeItem(at: dir)
+                Task { @MainActor in self?.onExit?() }
+            }
+            try p.run()
+        }
+        let deadline = Date().addingTimeInterval(10)
+        var wait: UInt64 = 30_000_000
+        while isRunning && !stopped && Date() < deadline {
+            if let proxies = try? await api.proxies() {
+                try require(!proxies.isEmpty && isRunning && !stopped, "内核启动未完成")
+                ready = true
+                return proxies
+            }
+            try await Task.sleep(nanoseconds: wait)
+            wait = min(wait * 2, 700_000_000)
+        }
+        throw Failure(settings.link == .tun ? "整机连接未启动，请检查系统授权和其他 VPN" : "内核未启动，请检查端口或回退订阅")
+    }
+    func stop() {
+        guard !stopped else { return }
+        stopped = true
+        handshake?.cancel()
+        if settings.link == .local { try? Store.fm.removeItem(at:lease) }
+        if let bridge { shutdown(bridge.fileDescriptor,SHUT_WR) }
+        if !isRunning { try? Store.fm.removeItem(at: directory) }
+    }
+    private func bridgeClosed() {
+        guard bridge != nil else { return }
+        monitor?.cancel()
+        monitor = nil
+        bridge = nil
+        try? Store.fm.removeItem(at: directory)
+        releaseWaiters()
+        onExit?()
+    }
+    private func releaseWaiters() {
+        waiters.forEach { $0.resume() }
+        waiters.removeAll()
+    }
+    func waitForExit() async {
+        if handshake != nil || bridge != nil { await withCheckedContinuation { waiters.append($0) }; return }
+        let p = process
+        if p.isRunning { await Task.detached { p.waitUntilExit() }.value }
+        if stopped { try? Store.fm.removeItem(at:directory) }
+    }
+}
