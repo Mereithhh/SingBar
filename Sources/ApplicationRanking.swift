@@ -1,11 +1,11 @@
 import SwiftUI
 
 struct ApplicationRanking:View {
-    @ObservedObject var dash:Dashboard
+    let dash:Dashboard
+    let groups:[AppTraffic]
     let down:Bool
     let total:Double
     var body:some View {
-        let groups = dash.applications
         let observed = groups.reduce(0.0) { $0 + (down ? $1.speed.down : $1.speed.up) }
         ScrollView {
             LazyVStack(spacing:3) {

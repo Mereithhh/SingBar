@@ -38,7 +38,7 @@
       <p class="kind">Mac 原生 SwiftUI 客户端 · 内置 sing-box</p>
       <h1 id="headline">按应用看网速<br><span>按连接查分流</span></h1>
       <p class="intro">粘贴 Clash 订阅，在 Mac 上预览分流规则。点「传输中」就能看见谁在下载、走了哪个节点。错过了高峰？拖动曲线，回看最近 15 分钟。</p>
-      <a class="memory" href="#compare"><strong>112.94 → 17.54 毫秒</strong> 连接列表整窗离屏测试 <span aria-hidden="true">↓</span></a>
+      <a class="memory" href="#compare"><strong>约 59 MiB</strong> 实时概览含内核 · 512 条连接 <span aria-hidden="true">↓</span></a>
       <div class="actions">
         <a class="cta" href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 16v4h18v-4"/></svg>
@@ -104,8 +104,8 @@
         </div>
       </div>
       <h3 class="bench-title">同一台 Mac 上的实测</h3>
-      <p class="bench-intro">512 条本机连接，一条正在下载。搜索命中全部连接时，从读取数据到在位图上画完整个连接窗口，耗时中位数从 1.25 的 112.94 毫秒降到 1.26 的 <strong>17.54 毫秒</strong>。实时概览从 22.89 降到 13.16 毫秒。内存基本持平。</p>
-      <p>在后台每秒更新一次，实时概览和内核合计约 58 MiB。应用排行和连接列表的 CPU 时间略有增加。隐藏窗口后，界面停止采样，代理继续工作。上面的测试强制重画整窗，不能用来推算前台帧率或下载速度。<a href="https://github.com/Mereithhh/SingBar/blob/main/docs/measurements.md">查看逐轮数据和复测方法</a></p>
+      <p class="bench-intro">512 条本机连接，其中一条正在下载。实时概览每秒刷新，客户端和内核合计约 <strong>59 MiB</strong>。在连接列表页，后台每秒消耗的 CPU 时间从 1.26.0 的 8.62 毫秒降到 1.26.1 的 <strong>6.69 毫秒</strong>，减少约 22%。</p>
+      <p>隐藏窗口后，界面停止采样，代理继续工作。以上是同一台 Mac 上四轮后台监控的中位数，实际下载速度取决于网络和节点。<a href="https://github.com/Mereithhh/SingBar/blob/main/docs/measurements.md">查看逐轮数据和复测方法</a></p>
       <table>
         <caption>本机监控接口对比</caption>
         <thead><tr><th scope="col">测试项目</th><th scope="col">SingBar<br><small>增量更新</small></th><th scope="col">Clash Verge<span> Rev</span><br><small>完整列表</small></th></tr></thead>

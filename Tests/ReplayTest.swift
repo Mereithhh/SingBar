@@ -20,6 +20,7 @@ import Darwin
         try lookup()
         try flowTable()
         try idleSamples()
+        try liveNotifications()
         try applicationRates()
         try manyFlows()
         try device()
@@ -303,11 +304,14 @@ import Darwin
         traffic.appendDevice(["en0":baseline],at:start)
         traffic.appendDevice(["en0":later,"en1":later],at:start.addingTimeInterval(2))
         precondition(traffic.rate == Transfer(down:2048,up:50) && traffic.latest?.ports.count == 1)
+        let measured = traffic.latest!
         traffic.appendDevice(["en0":baseline],at:start.addingTimeInterval(3))
         precondition(traffic.rate == nil)
         traffic.interrupt()
         traffic.appendDevice(["en0":later],at:start.addingTimeInterval(4))
         precondition(traffic.rate == nil && traffic.totals == Transfer(down:4096,up:100))
+        traffic.appendDevice(["en0":later],at:start.addingTimeInterval(5))
+        precondition(!traffic.latest!.follows(measured))
         let counters = try DeviceTraffic.read()
         print("64-bit device counters, new interface, reset and pause OK, sampled ports:",counters.count)
     }
@@ -401,9 +405,25 @@ import Darwin
         }
         await reader.value
         precondition(ticks >= 3)
+        let pausedAt = dash.traffic.last!, lastPoint = dash.traffic.latest!
         dash.visible = false
+        echo(fd)
+        precondition(!dash.running && dash.traffic.last == pausedAt)
+        dash.visible = true
+        for await _ in dash.feed.$revision.values where (dash.traffic.last ?? pausedAt) > pausedAt { break }
+        precondition(dash.traffic.rate == nil && dash.traffic.current.contains { $0.id == connection.id })
+        for await _ in dash.feed.$revision.values where dash.traffic.latest != nil { break }
+        precondition(!dash.traffic.latest!.follows(lastPoint))
+        dash.closeWindow()
+        precondition(!dash.running && dash.traffic.current.isEmpty && dash.traffic.samples.isEmpty)
+        echo(fd)
+        dash.visible = true
+        for await _ in dash.feed.$revision.values where dash.traffic.last != nil { break }
+        precondition(dash.traffic.rate == nil && dash.traffic.current.contains { $0.id == connection.id })
+        dash.closeWindow()
         dash.bind(nil)
         precondition(dash.onDevice && dash.traffic.samples.isEmpty && dash.inspecting == nil)
+        print("hide, resume, close and reopen: same live socket, new baseline, no graph across gap OK")
         print("automatic live download: 5242880 bytes,",ticks,"nonzero samples, stable inspector, zero after completion OK")
     }
     static func realCore(_ store:Store,port:String) async throws {

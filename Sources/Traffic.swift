@@ -21,6 +21,10 @@ struct Sample: Equatable {
     let rate: Transfer
     var leaders: [Contribution] = []
     var ports: [DeviceTraffic.Port] = []
+    var startsSegment = false
+    func follows(_ previous:Sample) -> Bool {
+        !startsSegment && time.timeIntervalSince(previous.time) < 3.5
+    }
 }
 extension ArraySlice where Element == Sample {
     func lowerBound(_ time:Date) -> Index {
@@ -253,6 +257,13 @@ struct Traffic {
         samples.append(.init(time:time,rate:.zero))
         trimSamples(at:time)
     }
+    // A skipped interval (pause, counter reset or missing interface) leaves
+    // a new baseline in last, even when the gap is shorter than 3.5 seconds.
+    private mutating func record(_ sample:Sample) {
+        var point = sample
+        point.startsSegment = samples.last?.time != last
+        samples.append(point)
+    }
     func idle(_ update:CounterUpdate) -> Bool {
         guard moving?.isEmpty == true, continuous, let last,
               update.time.timeIntervalSince(last) < 3.5, update.changes.isEmpty,
@@ -289,8 +300,8 @@ struct Traffic {
         }
         if measured {
             moving = update.changes.map(\.index)
-            samples.append(Sample(time:now,rate:(update.totals - totals) / interval,
-                                  leaders:leaders.collect(current)))
+            record(Sample(time:now,rate:(update.totals - totals) / interval,
+                          leaders:leaders.collect(current)))
         } else { moving = nil }
         while expired(at:now) { recent.removeLast() }
         continuous = true
@@ -303,7 +314,7 @@ struct Traffic {
         if let last, now <= last { return }
         if let (bytes,ports) = device.measure(counters,elapsed:continuous ? interval : 0) {
             totals = totals + bytes
-            samples.append(.init(time:now,rate:bytes/interval,ports:ports))
+            record(.init(time:now,rate:bytes/interval,ports:ports))
         }
         continuous = true
         last = now
@@ -400,7 +411,7 @@ struct Traffic {
         }
         if continuous, let last, delta > 0 && delta < 3.5 && frame.totals.down >= totals.down && frame.totals.up >= totals.up {
             let leaders = Contribution.collect(current,previous:previous,rows:&rows,from:last,to:frame.time)
-            samples.append(.init(time:frame.time,rate:(frame.totals - totals) / delta,leaders:leaders))
+            record(.init(time:frame.time,rate:(frame.totals - totals) / delta,leaders:leaders))
         } else {
             // An empty delta can share the previous idle table. A suspended
             // Mac or a reset counter breaks that interval, even at zero.

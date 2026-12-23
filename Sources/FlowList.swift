@@ -21,6 +21,7 @@ struct QueryField: View {
 
 struct FlowList: View {
     @ObservedObject var dash: Dashboard
+    @ObservedObject var meters: MeterUpdates
     var online: Bool
     private var categories:some View {
         Picker("连接分类",selection:$dash.filter) {
@@ -78,7 +79,10 @@ struct FlowList: View {
                 ScrollView {
                     LazyVStack(spacing:0) {
                         ForEach(rows) { row in
-                            Button { dash.focus(row) } label: { flow(row,compact:compact,live:live) }
+                            Button { dash.focus(row) } label: {
+                                FlowCell(row:row,compact:compact,live:live,selected:row.id == dash.selected)
+                                    .equatable()
+                            }
                                 .buttonStyle(.plain).help(row.host + " · " + row.path)
                                 .contextMenu {
                                     Button("查看分流详情") { dash.focus(row) }
@@ -137,7 +141,16 @@ struct FlowList: View {
             .padding(.horizontal,16).padding(.bottom,10)
             .help("只合计列表中可测量的连接。应用按识别出的名称匹配，可能漏掉短连接或未识别的应用。")
     }
-    private func amount(_ value:Double?,live:Bool,color:Color) -> some View {
+}
+
+// With a long-lived table, unchanged rows can keep their labels, icons and
+// formatted rates. Selection and display mode are part of the value too.
+private struct FlowCell:View,Equatable {
+    let row:Connection
+    let compact:Bool
+    let live:Bool
+    let selected:Bool
+    private func amount(_ value:Double?,color:Color) -> some View {
         // Dim only the glyphs. Per-cell view opacity adds a transparency
         // layer for every idle rate in a mostly stationary connection list.
         let ink:Color = live ? ((value ?? 0) > 0 ? color : .primary.opacity(0.54)) : .primary
@@ -145,7 +158,7 @@ struct FlowList: View {
             .foregroundStyle(ink)
             .lineLimit(1).minimumScaleFactor(0.8).frame(width:86,alignment:.trailing)
     }
-    private func flow(_ row: Connection,compact:Bool,live:Bool) -> some View {
+    var body:some View {
         let value = live ? row.rate : row.bytes
         return HStack(spacing:10) {
             HStack(spacing:9) {
@@ -166,14 +179,14 @@ struct FlowList: View {
             Text(row.exit).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(row.direct ? Color.secondary : Palette.green)
                 .frame(width:compact ? 92 : 126,alignment:.leading)
-            amount(value?.down,live:live,color:Palette.green)
-            amount(value?.up,live:live,color:.orange)
+            amount(value?.down,color:Palette.green)
+            amount(value?.up,color:.orange)
             if !compact {
                 Text(TimeText.timestamp(row.started)).foregroundStyle(.secondary).frame(width:64,alignment:.trailing)
             }
         }.font(.system(size:11.5)).monospacedDigit().lineLimit(1)
             .padding(.horizontal,18).frame(height:48)
-            .background(row.id == dash.selected ? Palette.green.opacity(0.11) : .clear).contentShape(Rectangle())
+            .background(selected ? Palette.green.opacity(0.11) : .clear).contentShape(Rectangle())
     }
 }
 
@@ -196,7 +209,15 @@ struct RelatedActions:View {
         }
     }
 }
-struct FlowDetails: View {
+struct SelectedFlow: View {
+    @ObservedObject var dash:Dashboard
+    @ObservedObject var meters:MeterUpdates
+    let model:Model
+    var body:some View {
+        if let item = dash.chosen { FlowDetails(dash:dash,model:model,item:item) }
+    }
+}
+private struct FlowDetails: View {
     @ObservedObject var dash: Dashboard
     @ObservedObject var model: Model
     let item: Connection

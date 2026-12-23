@@ -91,8 +91,8 @@ struct MainWindow: View {
                     Overview(model:model,dash:example ?? dash) { dash.confirmTunnel = true }
                 case .flows:
                     HStack(spacing:12) {
-                        FlowList(dash:dash,online:model.online)
-                        if let item = dash.chosen { FlowDetails(dash:dash,model:model,item:item) }
+                        FlowList(dash:dash,meters:dash.meters,online:model.online)
+                        if dash.selected != nil { SelectedFlow(dash:dash,meters:dash.meters,model:model) }
                     }
                 case .policies: PoliciesPage(model:model,dash:dash)
                 case .rules: RulesPage(dash:dash,online:model.online)

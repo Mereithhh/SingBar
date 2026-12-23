@@ -27,7 +27,7 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 
 ## Performance
 
-**The connection list took 84% less time to refresh in a full-window offscreen test.** With one download and 511 idle connections on the same Mac, a search matched all 512 rows. Median time from requesting data to drawing the window fell from 112.94 ms in 1.25 to 17.54 ms in 1.26. The overview went from 22.89 to 13.16 ms. Memory use was similar. The test did not measure download speed. [See four runs and reproduction steps](docs/measurements.md)
+**Live rates with fewer window updates.** With one download and 511 idle connections, the client and core used 6.69 ms of CPU time per second on the connections page in 1.26.1, down from 8.62 ms in 1.26.0. The overview and core used about 59 MiB together. This test measured a background window on one Mac. It did not measure download speed. [Four runs and reproduction steps](docs/measurements.md)
 
 The table below compares core APIs. Since 1.19, SingBar reads the whole list once. Each refresh then includes only new connections, closed IDs and updated counters. If the app misses an update, it fetches a fresh full list.
 

@@ -55,11 +55,11 @@ private struct Curves: View, Equatable {
         for i in data.indices {
             let sample = data[i]
             let value = down ? sample.rate.down : sample.rate.up
-            let start = i == data.startIndex || sample.time.timeIntervalSince(data[i-1].time) > 3.5
+            let start = i == data.startIndex || !sample.follows(data[i-1])
             // Keep both endpoints of flat runs and every gap. Hit testing
             // and replay still use the complete, unmodified time series.
             if !start, i+1 < data.endIndex, amount(i-1) == value, amount(i+1) == value,
-               data[i+1].time.timeIntervalSince(sample.time) <= 3.5 { continue }
+               data[i+1].follows(sample) { continue }
             let x = 1 + sample.time.timeIntervalSince(stop)/Double(seconds)
             let point = CGPoint(x:x*size.width,y:size.height*(1-value/limit))
             if start {
@@ -80,6 +80,7 @@ private struct Curves: View, Equatable {
 
 struct ThroughputChart: View {
     @ObservedObject var dash: Dashboard
+    @ObservedObject var meters: MeterUpdates
     let scope: String
     private func metric(_ name: String, _ value: Double?, _ color: Color, _ mode: Dashboard.ChartMode) -> some View {
         let alpha = dash.chartMode == .both || dash.chartMode == mode ? 1.0 : 0.42
@@ -258,6 +259,7 @@ enum TimeText {
 }
 struct Exits: View {
     @ObservedObject var dash: Dashboard
+    @ObservedObject var meters: MeterUpdates
     var body: some View {
         let parts = dash.buckets
         let total = parts.reduce(0) { $0+$1.bytes }

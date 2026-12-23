@@ -42,6 +42,12 @@ struct RouteRule: Identifiable {
     fileprivate(set) var traffic = Traffic() { didSet { revision &+= 1 } }
 }
 
+// A counter patch cannot add or remove a connection. Only the views showing
+// rates, bytes or rankings need to refresh. The clock also ticks when idle.
+final class MeterUpdates:ObservableObject {
+    let objectWillChange = ObservableObjectPublisher()
+}
+
 @MainActor final class Dashboard: ObservableObject {
     @Published var page = Page.overview { didSet {
         guard oldValue != page else { return }
@@ -53,11 +59,15 @@ struct RouteRule: Identifiable {
         if !(oldValue.live && page.live && api != nil && sampler != nil) { reconcile() }
     } }
     let feed = TrafficFeed()
+    let meters = MeterUpdates()
+    private func invalidateTraffic() {
+        cachedRows = nil; cachedBuckets = nil; cachedApps = nil
+    }
     var traffic:Traffic {
         get { feed.traffic }
         _modify {
             objectWillChange.send()
-            cachedRows = nil; cachedBuckets = nil; cachedApps = nil
+            invalidateTraffic()
             yield &feed.traffic
         }
     }
@@ -370,25 +380,26 @@ struct RouteRule: Identifiable {
         guard let selected else { return nil }
         return traffic.current.first { $0.id == selected } ?? traffic.recent.first { $0.id == selected }
     }
-    private func shouldRefresh(at time:Date) -> Bool {
-        // The open inspector shows sample time. A pending receipt must also
-        // redraw on the first sample past its deadline, even with no traffic.
-        if inspecting != nil { return true }
-        guard let change, change.evidence == nil else { return false }
-        return !change.timedOut(at:traffic.last) && change.timedOut(at:time)
+    private func checkDeadline(at time:Date) {
+        if let change, change.evidence == nil, !change.timedOut(at:traffic.last), change.timedOut(at:time) {
+            objectWillChange.send()
+        }
     }
     func receive(_ update:LiveUpdate) {
         switch update {
         case .snapshot(let frame): receive(frame)
         case .counters(let patch):
             if let last = traffic.last, patch.time <= last { return }
-            if !shouldRefresh(at:patch.time), traffic.idle(patch) {
+            checkDeadline(at:patch.time)
+            if traffic.idle(patch) {
                 feed.traffic.appendIdleSample(at:patch.time)
             } else {
                 let buckets = cachedBuckets.flatMap { traffic.updating($0,with:patch) }
                 let selection = page == .flows && filter != .ended && filter != .transferring ? cachedRows?.selection : nil
                 let apps = showingApplications ? cachedApps?.items : nil
-                traffic.appendCounters(patch)
+                meters.objectWillChange.send()
+                invalidateTraffic()
+                feed.traffic.appendCounters(patch)
                 cachedBuckets = buckets
                 if let apps { cachedApps = (nil,apps) }
                 if let selection, selection.query == flowQuery {
@@ -401,7 +412,8 @@ struct RouteRule: Identifiable {
     }
     func receive(_ frame:Frame) {
         if let last = traffic.last, frame.time <= last { return }
-        if !shouldRefresh(at:frame.time), traffic.unchanged(frame) {
+        if traffic.unchanged(frame) {
+            checkDeadline(at:frame.time)
             feed.traffic.appendIdleSample(at:frame.time)
             expireHistory(at:frame.time)
             refreshInspection()

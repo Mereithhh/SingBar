@@ -45,10 +45,12 @@ extension ReplayTest {
         try tick(9,quiet,215) // short-lived traffic can affect only the totals
         precondition(dash.traffic.rate?.down == 5 && dash.contributors.isEmpty)
         try tick(10,quiet,215)
+        let lastBeforePause = dash.traffic.latest!
         dash.traffic.interrupt()
         try tick(11,quiet,215)
         precondition(dash.traffic.rate == nil)
         try tick(12,quiet,215)
+        precondition(!dash.traffic.latest!.follows(lastBeforePause))
         try tick(16,quiet,215)
         precondition(dash.traffic.rate == nil)
         try tick(17,quiet,215)
@@ -72,9 +74,10 @@ extension ReplayTest {
         try tick(924,initial)
         let target = dash.traffic.current[0]
         dash.inspecting = target
-        let detail = table
+        let detail = table, detailTicks = readings
         try tick(925,initial)
-        precondition(table > detail && dash.inspecting == target)
+        precondition(table == detail && readings == detailTicks+1 && dash.inspecting == target)
+        precondition(dash.displayedSample?.time == base.addingTimeInterval(925))
         dash.inspecting = nil
         let group = Group(tag:"Group",type:"select",members:["A","B"],url:nil,probes:nil,interval:nil)
         dash.change = RouteChange(target:target,group:group,previous:"A",selected:"B",since:base.addingTimeInterval(925))
@@ -87,6 +90,45 @@ extension ReplayTest {
         try tick(957,initial)
         precondition(table == expired)
         print("idle clock, unchanged lists, counter and metadata changes, attribution, interruption, replay and expiry OK")
+    }
+
+    static func liveNotifications() throws {
+        let t = Date(timeIntervalSince1970:1_800_000_000)
+        let dash = Dashboard()
+        let item:JSON = ["id":"kept","start":"same","metadata":["host":"app.example.org"]]
+        dash.receive(try frame(t,[item],0))
+        dash.open(.flows)
+        dash.selected = "kept"
+        var window = 0, meters = 0, ticks = 0
+        let root = dash.objectWillChange.sink { window += 1 }
+        let partial = dash.meters.objectWillChange.sink { meters += 1 }
+        let clock = dash.feed.$revision.dropFirst().sink { _ in ticks += 1 }
+        defer { root.cancel(); partial.cancel(); clock.cancel() }
+        func counter(_ second:Int,_ down:Double?) {
+            let bytes = Transfer(down:down ?? 256,up:0)
+            dash.receive(.counters(.init(time:t.addingTimeInterval(Double(second)),totals:bytes,
+                changes:down == nil ? [] : [.init(index:0,bytes:bytes)])))
+        }
+        for n in 1...256 {
+            counter(n,Double(n))
+            precondition(dash.chosen?.rate?.down == 1 && dash.rows.first?.bytes.down == Double(n))
+        }
+        counter(257,nil) // report the change to zero once
+        precondition(dash.chosen?.rate == .zero && meters == 257 && window == 0)
+        counter(258,nil)
+        counter(258,nil)
+        precondition(window == 0 && meters == 257 && ticks == 258)
+        let prior = dash.traffic.latest!
+        dash.traffic.interrupt()
+        counter(259,nil); counter(260,nil)
+        let resumed = dash.traffic.latest!
+        precondition(!resumed.follows(prior))
+        counter(261,nil)
+        precondition(dash.traffic.latest!.follows(resumed))
+        let beforeClose = window
+        try dash.receive(frame(t.addingTimeInterval(262),[],256))
+        precondition(window > beforeClose && dash.chosen?.active == false && dash.rows.isEmpty)
+        print("256 live counter patches, no root refresh, final zero, idle clock and socket close OK")
     }
 
     static func lookup() throws {

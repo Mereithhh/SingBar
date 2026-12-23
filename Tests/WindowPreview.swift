@@ -9,7 +9,8 @@ import AppKit
         let icon = URL(fileURLWithPath:CommandLine.arguments[2]).appendingPathComponent("Contents/Resources/SingBar.icns")
         app.applicationIconImage = NSImage(contentsOf:icon)
         let m = Model(Store(root: dst.appendingPathComponent("unused"),bin:dst))
-        if !CommandLine.arguments.contains("--lifecycle") {
+        let captureScreens = !CommandLine.arguments.contains("--lifecycle") && !CommandLine.arguments.contains("--updates")
+        if captureScreens {
             func capture<V:View>(_ view:V,_ name:String,dark:Bool = false) throws {
                 let host = NSHostingView(rootView:view)
                 host.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
@@ -45,7 +46,7 @@ import AppKit
             }
             m.serviceReady = true; m.serviceInstalled = true; m.proxySupported = true
         }
-        if !CommandLine.arguments.contains("--lifecycle") {
+        if captureScreens {
             TailnetExample.checkAnswers()
             for dark in [false,true] {
                 let state = TailnetBrowser.State()
@@ -73,7 +74,7 @@ import AppKit
         }
         let now = Date()
         m.profile = Profile(groups:entries,primary:groups[0],nodeCount:11,ruleCount:42,updated:now.timeIntervalSince1970-120)
-        if !CommandLine.arguments.contains("--lifecycle") {
+        if captureScreens {
             for nodes in [false,true] {
                 var profile = m.profile!
                 if nodes { profile = Profile(groups:[entries[0]],primary:groups[0],nodeCount:8,ruleCount:1,updated:0) }
@@ -139,6 +140,10 @@ import AppKit
             try await lifecycle(model:m,samples:dash.traffic)
             return
         }
+        for compact in [false,true] {
+            liveUpdates(model:m,rows:dash.traffic.current,at:now,compact:compact)
+        }
+        if CommandLine.arguments.contains("--updates") { return }
         let example = try ReplayDemo.make()
         for (name,page) in [("overview",Page.overview),("connectivity",.overview),("timeout-small",.overview),
                             ("apps",.overview),("apps-small",.overview),
@@ -245,6 +250,57 @@ import AppKit
 }
 
 extension Preview {
+    // Use the actual SwiftUI views. The incremental window must update on
+    // its own and match another window receiving the entire table instead.
+    static func liveUpdates(model:Model,rows:[Connection],at now:Date,compact:Bool) {
+        for scene in ["overview","apps","flows","details","transferring","inspector"] {
+            autoreleasepool {
+                let fast = Dashboard(), full = Dashboard()
+                var input = rows
+                for i in input.indices { input[i].rate = nil }
+                var totals = input.reduce(Transfer.zero) { $0 + $1.bytes }
+                @MainActor func mount(_ dash:Dashboard) -> NSHostingView<MainWindow> {
+                    dash.receive(Frame(time:now,totals:totals,rows:input))
+                    if ["flows","details","transferring"].contains(scene) { dash.open(.flows) }
+                    if scene == "apps" { dash.rankApplications = true }
+                    if scene == "details" { dash.selected = input[0].id }
+                    if scene == "transferring" { dash.filter = .transferring }
+                    if scene == "inspector" { dash.inspecting = input[0] }
+                    let host = NSHostingView(rootView:MainWindow(model:model,dash:dash))
+                    host.appearance = NSAppearance(named:compact ? .darkAqua : .aqua)
+                    host.frame = NSRect(x:0,y:0,width:compact ? 944 : 1100,height:compact ? 624 : 706)
+                    return host
+                }
+                @MainActor func pixels(_ host:NSView) -> Data {
+                    autoreleasepool {
+                        host.layoutSubtreeIfNeeded()
+                        let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)!
+                        host.cacheDisplay(in:host.bounds,to:bitmap)
+                        return Data(bytes:bitmap.bitmapData!,count:bitmap.bytesPerRow*bitmap.pixelsHigh)
+                    }
+                }
+                let live = mount(fast), reference = mount(full)
+                var last = pixels(live)
+                precondition(last == pixels(reference),scene)
+                for (i,delta) in [Transfer(down:1024,up:0),Transfer(down:9000000,up:4200),
+                                  Transfer(down:0,up:100000),.zero,.zero].enumerated() {
+                    let time = now.addingTimeInterval(Double(i+1))
+                    input[0].bytes = input[0].bytes + delta
+                    totals = totals + delta
+                    let patch = CounterUpdate(time:time,totals:totals,
+                        changes:delta == .zero ? [] : [.init(index:0,bytes:input[0].bytes)])
+                    fast.receive(.counters(patch))
+                    full.receive(Frame(time:time,totals:totals,rows:input))
+                    let updated = pixels(live)
+                    precondition(updated == pixels(reference),"stale \(scene) at \(i)")
+                    let showsClock = ["overview","apps","inspector"].contains(scene)
+                    if i < 4 || showsClock { precondition(updated != last,"unchanged \(scene) at \(i)") }
+                    last = updated
+                }
+                print("Live pixels match full snapshots:",scene,compact ? "narrow dark" : "wide light")
+            }
+        }
+    }
     static func footprint() -> String {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout.size(ofValue:info)/4)

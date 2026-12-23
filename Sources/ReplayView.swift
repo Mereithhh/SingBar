@@ -10,20 +10,20 @@ struct Overview: View {
             let side = max(300,min(352,area.size.width * 0.37))
             let playing = dash.replay != nil
             let device = dash.onDevice
-            let rows = dash.contributors
+            let rows = playing ? dash.contributors : []
             let selected = playing ? (rows.first { $0.id == dash.replay?.selected } ?? rows.first)?.row : dash.inspecting
             let details = !device && (playing || selected != nil)
             VStack(spacing:16) {
                 HStack(spacing:14) {
-                    ThroughputChart(dash:dash,scope:device ? "本机网络" : model.link == .local ? "本机代理" : model.link.rawValue)
+                    ThroughputChart(dash:dash,meters:dash.meters,scope:device ? "本机网络" : model.link == .local ? "本机代理" : model.link.rawValue)
                     if device { DeviceSummary(dash:dash).frame(width:side) }
                     else if details { Color.clear.frame(width:side) }
-                    else { Exits(dash:dash).frame(width:side) }
+                    else { Exits(dash:dash,meters:dash.meters).frame(width:side) }
                 }.frame(height:247)
                 if device {
                     DevicePanel(model:model,dash:dash)
                 } else {
-                    TrafficRanking(dash:dash,model:model,rows:rows,selected:selected?.id,wide:!details,switchScope:switchScope)
+                    TrafficRanking(dash:dash,meters:dash.meters,model:model,selected:selected?.id,wide:!details,switchScope:switchScope)
                         .padding(.trailing,details ? side+14 : 0)
                 }
             }.frame(width:area.size.width,height:area.size.height,alignment:.top)
@@ -38,14 +38,15 @@ struct Overview: View {
 
 private struct TrafficRanking: View {
     @ObservedObject var dash:Dashboard
+    @ObservedObject var meters:MeterUpdates
     @ObservedObject var model:Model
-    let rows:[Contribution]
     let selected:String?
     let wide:Bool
     let switchScope:() -> Void
     var body:some View {
         let live = dash.replay == nil
         let byApp = live && wide && dash.rankApplications
+        let rows = byApp ? [] : dash.contributors
         let down = dash.rankingDown
         let total = (down ? dash.displayedSample?.rate.down : dash.displayedSample?.rate.up) ?? 0
         let shown = rows.reduce(0.0) { $0 + (down ? $1.rate.down : $1.rate.up) }
@@ -104,7 +105,7 @@ private struct TrafficRanking: View {
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             } else if byApp && !dash.traffic.current.isEmpty {
-                ApplicationRanking(dash:dash,down:down,total:total)
+                ApplicationRanking(dash:dash,groups:dash.applications,down:down,total:total)
             } else if rows.isEmpty {
                 VStack(spacing:7) {
                     Text(total > 0 ? "这次采样未捕获对应连接" : live ? (down ? "当前没有下载" : "当前没有上传") : "这一秒没有流量")
@@ -185,6 +186,16 @@ private struct TrafficRanking: View {
     }
 }
 
+private struct InspectorTime:View {
+    @ObservedObject var dash:Dashboard
+    @ObservedObject var feed:TrafficFeed
+    let inbound:String
+    var body:some View {
+        Text([dash.displayedSample.map { TimeText.clock($0.time) } ?? "",inbound]
+            .filter { !$0.isEmpty }.joined(separator:" · ")).captionLabel()
+    }
+}
+
 private struct TrafficInspector: View {
     @ObservedObject var model:Model
     @ObservedObject var dash:Dashboard
@@ -206,8 +217,7 @@ private struct TrafficInspector: View {
                         Text(item.destination + " · " + item.transport).captionLabel().textSelection(.enabled)
                         VStack(alignment:.leading,spacing:0) {
                             step(item.app.isEmpty ? "未识别应用" : item.app) {
-                                Text([dash.displayedSample.map { TimeText.clock($0.time) } ?? "",item.inbound]
-                                    .filter { !$0.isEmpty }.joined(separator:" · ")).captionLabel()
+                                InspectorTime(dash:dash,feed:dash.feed,inbound:item.inbound)
                             }
                             step(item.explanation) {
                                 DisclosureGroup("规则原文") {

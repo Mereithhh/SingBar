@@ -48,7 +48,13 @@ struct Counters {
         dash.open(.overview)
         dash.visible = true
         var notifications = 0
+#if LEGACY_LIVE || LEGACY_COUNTERS
         let observer = dash.objectWillChange.sink { notifications += 1 }
+#else
+        let observer = dash.feed.$revision.dropFirst().sink { _ in notifications += 1 }
+#endif
+        var windowUpdates = 0
+        let root = dash.objectWillChange.sink { windowUpdates += 1 }
         let span = Int(ProcessInfo.processInfo.environment["TICKS"] ?? "6")!
         func delay(_ seconds:Double) async throws {
             try await Task.sleep(for:.seconds(seconds))
@@ -57,6 +63,7 @@ struct Counters {
             let samples = dash.traffic.samples.count, previous = dash.traffic.last, ids = dash.traffic.current.map(\.id)
             let before = Counters(), first = Counters(core)
             let events = notifications
+            let refreshes = windowUpdates
             let then = Date()
             try await delay(seconds)
             let elapsed = Date().timeIntervalSince(then)
@@ -67,10 +74,10 @@ struct Counters {
             } else { precondition(!dash.running && n == 0 && dash.traffic.last == previous) }
             let same = ids == dash.traffic.current.map(\.id)
             print(String(format:"n=%d %@ same=%d active=%d ticks=%d notifications=%d " +
-                         "clientCPU=%.3f coreCPU=%.3f clientMiB=%.1f coreMiB=%.1f wakes=%d",
+                         "clientCPU=%.3f coreCPU=%.3f clientMiB=%.1f coreMiB=%.1f wakes=%d root=%d",
                          count,name,same ? 1:0,panel.occlusionState.contains(.visible) ? 1:0,
                          n,notifications-events,(end.cpu-before.cpu)/elapsed,(last.cpu-first.cpu)/elapsed,
-                         end.size,last.size,end.wakeups-before.wakeups))
+                         end.size,last.size,end.wakeups-before.wakeups,windowUpdates-refreshes))
             fflush(stdout)
         }
         try await delay(3.6)
@@ -89,7 +96,9 @@ struct Counters {
         panel.contentView = nil
         panel.close()
         try await delay(0.4)
-        try await phase("closed",2.6)
-        withExtendedLifetime(observer) {}
+        let closed = Double(ProcessInfo.processInfo.environment["SINGBAR_CLOSED_SECONDS"] ?? "") ?? 2.6
+        precondition(closed.isFinite && closed > 0)
+        try await phase("closed",closed)
+        withExtendedLifetime((observer,root)) {}
     }
 }

@@ -17,7 +17,7 @@ for flag in "$@"; do
             git archive v1.7.1 Sources Helper | tar -x -C "$root"
             flags+=(-D LEGACY_TABLE)
             ;;
-        --baseline-1.9.1|--baseline-1.10.0|--baseline-1.13.0|--baseline-1.15.0|--baseline-1.18.0|--baseline-1.22.0|--baseline-1.25.0)
+        --baseline-1.9.1|--baseline-1.10.0|--baseline-1.13.0|--baseline-1.15.0|--baseline-1.18.0|--baseline-1.22.0|--baseline-1.25.0|--baseline-1.26.0)
             version="${flag#--baseline-}"
             if [[ "$version" == 1.22.0 ]]; then flags+=(-D LEGACY_COUNTERS); fi
             root="$tmp/reference-$version"
@@ -31,7 +31,7 @@ for flag in "$@"; do
         --idle) source=Tests/IdleBench.swift; live=2 ;;
         --activity) source=Tests/ActivityBench.swift; live=3 ;;
         --render) flags+=(-D RENDER) ;;
-        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0 | --baseline-1.13.0 | --baseline-1.15.0 | --baseline-1.18.0 | --baseline-1.22.0 | --baseline-1.25.0] [--core] [--lookup] [--varied] [--render | --live | --idle | --activity]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0 | --baseline-1.13.0 | --baseline-1.15.0 | --baseline-1.18.0 | --baseline-1.22.0 | --baseline-1.25.0 | --baseline-1.26.0] [--core] [--lookup] [--varied] [--render | --live | --idle | --activity]" >&2; exit 2 ;;
     esac
 done
 files=()
