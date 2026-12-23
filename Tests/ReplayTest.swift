@@ -80,7 +80,8 @@ import Darwin
         m.changeSource { try store.removeSource(m.sources[0].id) }
         m.setLink(.tun)
         m.setLink(.local)
-        m.update(link:uri,adding:"Home",connect:true)
+        let reviewed = try await ImportPreview(store:store,request:.init(link:uri,mode:"auto",replacing:false,selected:nil))
+        m.update(link:uri,adding:"Home",connect:true,preview:reviewed)
         m.setLink(.tun) // An operation started in local mode cannot escalate during validation.
         precondition(m.link == .local)
         for await busy in m.$syncing.values where !busy { break }
@@ -162,9 +163,37 @@ import Darwin
         precondition(m.error == nil && m.sources.count == 2 && m.link == .tun)
         let work = m.sources[0]
         precondition(work.name == "Work" && m.profile?.local == true && !m.canUndo)
-        m.update(link:uri)
+        let request = ImportPreview.Request(link:uri,mode:"auto",replacing:true,selected:work)
+        func scratch() throws -> [String] {
+            try Store.fm.contentsOfDirectory(atPath:store.root.path).filter { $0.hasPrefix("run-") }
+        }
+        var cancelled:ImportPreview? = try await ImportPreview(store:store,request:request)
+        let candidates = try scratch()
+        precondition(candidates.count == 1 && cancelled?.profile.nodeCount == 1 && store.index?.selected == work)
+        let wrongMode = try? cancelled?.take(in:store,link:uri,mode:"nodes",replacing:true)
+        let wrongLink = try? cancelled?.take(in:store,link:two,mode:"auto",replacing:true)
+        let wrongOperation = try? cancelled?.take(in:store,link:uri,mode:"auto",replacing:false)
+        precondition(wrongMode == nil && wrongLink == nil && wrongOperation == nil)
+        let form = ImportDraft()
+        form.review = request
+        form.candidate = cancelled
+        form.review = nil
+        let leftovers = try scratch()
+        precondition(leftovers.isEmpty && form.candidate == nil && store.index?.selected == work)
+        cancelled = nil
+        let interrupted = Task { try await ImportPreview(store:store,request:request) }
+        interrupted.cancel()
+        let late = try? await interrupted.value
+        let afterCancel = try scratch()
+        precondition(late == nil && afterCancel.isEmpty && store.index?.selected == work)
+        let bad = try? await ImportPreview(store:store,request:.init(link:"invalid://private",mode:"auto",replacing:true,selected:work))
+        let afterFailure = try scratch()
+        precondition(bad == nil && afterFailure.isEmpty && store.index?.selected == work)
+        let review = try await ImportPreview(store:store,request:request)
+        m.update(link:uri,preview:review)
         for await busy in m.$syncing.values where !busy { break }
-        precondition(m.canUndo && m.sources[0].id == work.id && m.sources[0].current != work.current)
+        precondition(m.canUndo && m.sources[0].id == work.id && m.sources[0].current == review.id)
+        print("preview: cancel, rejected mode/link/operation, failed validation, replace and cleanup OK")
         m.rollback()
         precondition(m.sources[0].current == work.current)
         m.update(link:"https://127.0.0.1/never-echo")

@@ -55,6 +55,8 @@ struct Profile: Codable {
     var format: String?
     var nodesOnly: Bool?
     var probeReplaced: Bool?
+    var generatedGroup: Bool?
+    var generatedRoute: Bool?
     var local: Bool?
     var quota: [String:Int64]?
     var refreshHours: Int?
@@ -182,6 +184,18 @@ struct Store {
             throw Failure("无法读取已有订阅列表，已停止启动以保护原配置。请检查数据目录中的 index.json 及其备份。")
         }
     }
+    // Runs and uncommitted import previews share the same crash recovery.
+    func temporaryDirectory() throws -> URL {
+        let temp = root.appendingPathComponent("run-" + UUID().uuidString)
+        try Self.fm.createDirectory(at:temp,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        do {
+            try write(Data(String(getpid()).utf8),temp.appendingPathComponent("lease"))
+            return temp
+        } catch {
+            try? Self.fm.removeItem(at:temp)
+            throw error
+        }
+    }
     func removeAbandonedRuns() throws {
         for dir in try Self.fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
             let name = dir.lastPathComponent
@@ -195,9 +209,10 @@ struct Store {
     }
 
     func update(link:String? = nil, mode:String = "auto", running:String? = nil) async throws -> String {
-        try await Task.detached(priority: .utility) {
+        let p = Process()
+        let worker = Task.detached(priority: .utility) {
             let original = link == nil ? index?.current : nil
-            let p = Process(), pipe = Pipe()
+            let pipe = Pipe()
             try require(Self.fm.isExecutableFile(atPath:"/usr/bin/ruby"),"缺少 macOS 系统 Ruby，无法转换订阅")
             try require(Self.fm.isReadableFile(atPath:sync.path) && Self.fm.isExecutableFile(atPath:core.path),
                         "应用缺少转换脚本或内核，请重新安装完整的 SingBar.app")
@@ -216,7 +231,9 @@ struct Store {
             p.environment = ["HOME": Self.fm.homeDirectoryForCurrentUser.path, "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"]
             p.standardOutput = pipe
             p.standardError = FileHandle.nullDevice
+            try Task.checkCancellation()
             try p.run()
+            if Task.isCancelled && p.isRunning { p.terminate() }
             if let (input,bytes) = pending {
                 let writer = input.fileHandleForWriting
                 _ = fcntl(writer.fileDescriptor,F_SETNOSIGPIPE,1)
@@ -229,6 +246,7 @@ struct Store {
             }
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
+            try Task.checkCancellation()
             let msg = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             guard p.terminationStatus == 0 && Self.valid(msg) else {
                 throw Failure(msg.isEmpty || msg.count > 80 ? "订阅更新未完成" : msg)
@@ -250,7 +268,14 @@ struct Store {
                 if let failure = error as? Failure { throw failure }
                 throw Failure("更新配置与整机服务不兼容")
             }
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            // Closing a preview also stops its pending subscription request.
+            worker.cancel()
+            if p.isRunning { p.terminate() }
+        }
     }
 
     // Only after both validators accept a refresh. Keep the running snapshot,
@@ -281,7 +306,7 @@ struct Store {
                 object["experimental"] = experimental
             } else if file == "meta.json" {
                 // Selector defaults derive from profile.json. Compare rule bytes below.
-                for key in ["updated","quota","refreshHours","ruleFiles","selectorDefaults"] {
+                for key in ["updated","quota","refreshHours","ruleFiles","selectorDefaults","generatedGroup","generatedRoute"] {
                     object.removeValue(forKey:key)
                 }
             }
@@ -416,15 +441,13 @@ struct Store {
         let token = UUID().uuidString + UUID().uuidString
         config["experimental"] = ["clash_api": ["external_controller": "127.0.0.1:\(apiPort)",
             "secret": token, "default_mode": settings.routing.rawValue]]
-        let temp = root.appendingPathComponent("run-" + UUID().uuidString)
-        try Self.fm.createDirectory(at: temp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let temp = try temporaryDirectory()
         do {
             try write(try JSONSerialization.data(withJSONObject: config), temp.appendingPathComponent("config.json"))
             for file in try Self.fm.contentsOfDirectory(at: snapshot, includingPropertiesForKeys: nil)
                 where file.pathExtension == "srs" {
                 try Self.fm.copyItem(at: file, to: temp.appendingPathComponent(file.lastPathComponent))
             }
-            try write(Data(String(getpid()).utf8), temp.appendingPathComponent("lease"))
             return (temp, token, Self.directTags(obs))
         } catch {
             try? Self.fm.removeItem(at: temp)

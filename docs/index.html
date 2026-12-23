@@ -4,27 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SingBar · Mac 原生代理客户端，内置 sing-box，支持常用 Clash 订阅</title>
-<meta name="description" content="免费开源的 Mac 代理客户端。在本机转换常用 Clash 订阅，按应用看网速，按连接查分流。换节点时保留已有连接。内置 sing-box，支持 Apple 芯片与 Intel。">
+<meta name="description" content="免费开源的 Mac 原生 SwiftUI 代理客户端。内置 sing-box，本机转换常用 Clash 订阅。预览导入结果、回看流量高峰、验证换线后的实际节点。">
 <link rel="canonical" href="https://mereithhh.github.io/SingBar/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SingBar">
 <meta property="og:url" content="https://mereithhh.github.io/SingBar/">
-<meta property="og:title" content="SingBar · Mac 原生代理客户端，内置 sing-box">
-<meta property="og:description" content="常用 Clash 订阅在本机转换。按应用看网速，按连接查分流，切换节点时保留已有下载。免费开源。">
-<meta property="og:image" content="https://mereithhh.github.io/SingBar/share.png?v=4">
+<meta property="og:title" content="SingBar · 用 SwiftUI 写的 Mac 原生 sing-box 客户端">
+<meta property="og:description" content="粘贴 Clash 订阅，先看转换结果再保存。图表实时更新，拖回流量高峰能查到哪条连接用了哪个节点。免费开源。">
+<meta property="og:image" content="https://mereithhh.github.io/SingBar/share.png?v=5">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="SingBar 的实时下载、上传曲线和分流出口，使用示例数据">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f6fcfa">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="site.css?v=4">
-<script src="site.js?v=3" defer></script>
+<link rel="stylesheet" href="site.css?v=5">
+<script src="site.js?v=5" defer></script>
 </head>
 <body>
 <header class="wrap">
   <a href="./" class="brand"><img src="icon.png" width="46" height="46" alt="">SingBar</a>
   <nav aria-label="主导航">
+    <a class="compat" href="#native">功能亮点</a>
     <a href="#compare">性能对比</a>
     <a href="#install">安装说明</a>
     <a class="compat" href="https://github.com/Mereithhh/SingBar#订阅兼容性">订阅兼容性</a>
@@ -34,10 +35,10 @@
 <main>
   <section class="hero wrap" aria-labelledby="headline">
     <div class="copy">
-      <p class="kind">Mac 原生代理客户端 · 内置 sing-box</p>
+      <p class="kind">Mac 原生 SwiftUI 客户端 · 内置 sing-box</p>
       <h1 id="headline">按应用看网速<br><span>按连接查分流</span></h1>
-      <p class="intro">常用 Clash 订阅直接粘贴，在本机转换。切换节点时，已有下载可以继续，新连接用的是哪个节点也能看到。</p>
-      <a class="memory" href="#compare"><strong>内存约 60 MiB</strong> 实时概览含内核 · 512 条空闲连接 <span aria-hidden="true">↓</span></a>
+      <p class="intro">粘贴常用的 Clash 订阅，先看转换结果再保存。拖动实时流量曲线，就能查到当时哪个应用占了带宽、走了哪个节点。</p>
+      <a class="memory" href="#compare"><strong>内存约 61 MiB</strong> 实时概览含内核 · 512 条空闲连接 <span aria-hidden="true">↓</span></a>
       <div class="actions">
         <a class="cta" href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 16v4h18v-4"/></svg>
@@ -48,7 +49,7 @@
           看 15 秒演示
         </a>
       </div>
-      <p class="spec">macOS 14+ · Apple 芯片和 Intel · 35.5 MB · 开源</p>
+      <p class="spec">macOS 14+ · Apple 芯片和 Intel · 约 36 MB · 开源</p>
       <p class="spec">临时签名，未经 Apple 公证 · <a href="#trust">首次打开说明</a><button id="share" type="button" hidden aria-live="polite">复制官网链接</button></p>
     </div>
     <figure>
@@ -66,21 +67,44 @@
       </figcaption>
     </figure>
   </section>
+  <section id="native" aria-labelledby="features">
+    <div class="wrap feature">
+      <div>
+        <p class="kind">SwiftUI + AppKit · 原生浅色与深色界面</p>
+        <h2 id="features">换客户端，先看配置会怎么变</h2>
+        <p>替换前，点「预览导入」。节点、策略组和规则各剩多少，DNS 用哪一套，都能提前看清。只导入节点会丢掉哪些设置，窗口里也会标出来。</p>
+        <p>转换在 Mac 上完成。原文件不动，确认后直接保存，不用再下载一次。</p>
+        <a href="import-preview.png">看首次导入的浅色预览 ↗</a>
+      </div>
+      <figure>
+        <a href="replace-preview.png"><img src="replace-preview.png" width="1060" height="860" loading="lazy" alt="替换前预览示例，策略组从 8 个变为 1 个，提示原规则和 DNS 不会导入"></a>
+        <figcaption>「仅节点」模式的替换预览 · 示例数据</figcaption>
+      </figure>
+    </div>
+  </section>
   <section id="compare" aria-labelledby="comparison">
     <div class="wrap">
-      <h2 id="comparison">SingBar 和 <span>Clash Verge Rev</span> 怎么选？</h2>
+      <h2 id="comparison">几款代理客户端，怎么选？</h2>
       <div class="choice">
         <div>
-          <h3>想知道哪个应用占网速、用了哪个节点</h3>
-          <p><strong>用 SingBar。</strong> 点一下应用就能看它的上传、下载和分流规则。拖动曲线可以回看最近 15 分钟的流量高峰。换节点后，只断开需要重试的那条连接，其他下载照常进行。</p>
+          <h3>SingBar</h3>
+          <p>适合在 Mac 上用现有 Clash 订阅，想看清流量和分流的人。<a href="apps.png">按应用看网速</a>，回看最近 15 分钟的流量高峰。换节点时保留旧下载，<a href="verified.png">用新连接确认换线结果</a>。</p>
         </div>
         <div>
-          <h3>需要复杂的 Clash 规则或跨平台使用</h3>
-          <p><strong><a href="https://github.com/clash-verge-rev/clash-verge-rev/tree/v2.5.10">Clash Verge Rev</a> 更合适。</strong> 它使用 Mihomo 内核，支持 Windows、Linux 和 macOS。SingBar 只支持 Mac，暂不支持远程节点提供器和部分复杂规则。<a href="https://github.com/Mereithhh/SingBar#订阅兼容性">查看兼容范围</a></p>
+          <h3><a href="https://sing-box.sagernet.org/installation/clients/sfm/">官方 sing-box for Apple ↗</a></h3>
+          <p>已有完整的 sing-box 配置，想在苹果设备上直接管理和运行本地或远程配置，可以选官方客户端。它也用 <a href="https://github.com/SagerNet/sing-box-for-apple/blob/5c4616dcaa26ddeb8ca6061df8fdf6e68ca720ac/ApplicationLibrary/Views/Connections/ConnectionDetailsView.swift#L3-L5">SwiftUI 构建界面</a>。</p>
+        </div>
+        <div>
+          <h3><a href="https://github.com/GUI-for-Cores/GUI.for.SingBox">GUI.for.SingBox ↗</a></h3>
+          <p>如果你在多个桌面系统上都想用 sing-box，可以选这款跨平台客户端。它采用 Wails 和 Vue 3。SingBar 专为 Mac 开发。</p>
+        </div>
+        <div>
+          <h3><a href="https://github.com/clash-verge-rev/clash-verge-rev/tree/v2.5.10">Clash Verge Rev ↗</a></h3>
+          <p>它使用 Mihomo 内核，支持 Windows、Linux 和 macOS。如果依赖远程节点提供器或复杂的 Mihomo 规则，继续用它更省事。<a href="https://github.com/Mereithhh/SingBar#订阅兼容性">查看 SingBar 的兼容范围</a></p>
         </div>
       </div>
       <h3 class="bench-title">同一台 Mac 上的实测</h3>
-      <p class="bench-intro">SingBar 1.16 显示实时概览时，客户端和内核合计约占 <strong>60 MiB</strong> 内存。切到连接列表，两者合计消耗的 CPU 时间比 SingBar 1.15 <strong>少 36%</strong>。两项都保持 512 条本机连接，期间没有数据传输。</p>
+      <p class="bench-intro">保持 512 条本机空闲连接，SingBar 1.17 的实时概览和内核合计约占 <strong>61 MiB</strong> 内存。隐藏窗口后，四轮测试都停止了界面采样。下表单独比较 SingBar 1.16 和 Clash Verge Rev 2.5.10 的内核。</p>
       <table>
         <caption>内核性能对比</caption>
         <thead><tr><th scope="col">测试项目</th><th scope="col">SingBar<br><small>sing-box</small></th><th scope="col">Clash Verge<span> Rev</span><br><small>Mihomo</small></th></tr></thead>
@@ -107,9 +131,13 @@
           <p>本版使用临时签名，尚无 Apple 公证。如果系统无法验证开发者，请先看<a href="#trust">首次打开说明</a>。打开后可先体验离线示例。</p>
         </li>
         <li><h3>粘贴自己的订阅</h3>
-          <p>点「校验并连接」。本机模式下可<a href="local.png">打开临时 Chrome</a> 试用。订阅在 Mac 上转换，地址和凭据以明文保存在当前账户的数据目录。</p>
+          <p>点「校验并连接」，也可以先点「预览导入」。本机模式下可<a href="local.png">打开临时 Chrome</a> 试用。地址和凭据以明文保存在当前账户的数据目录。</p>
         </li>
       </ol>
+      <details id="mac-app-store">
+        <summary>会有 Mac App Store 版吗？</summary>
+        <p>已把商店版列入后续计划，正在评估整机代理如何适配 <a href="https://developer.apple.com/app-store/review/guidelines/#software-requirements">Apple 的沙盒要求</a>。还没有提交审核，也没有确定上架日期。目前从 GitHub 下载 DMG 安装。</p>
+      </details>
       <details id="trust">
         <summary>首次打开时，macOS 提示无法验证怎么办？</summary>
         <p>这个版本没有 Apple Developer ID 签名或公证。如果仅提示无法验证开发者或无法检查恶意软件，请确认下载来源可信，再按照 <a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a>，在「系统设置 → 隐私与安全性」中查看「仍要打开」。遇到已损坏或恶意软件警告，请停止。</p>

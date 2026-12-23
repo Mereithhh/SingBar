@@ -34,6 +34,31 @@ import AppKit
         }
         let now = Date()
         m.profile = Profile(groups:entries,primary:groups[0],nodeCount:11,ruleCount:42,updated:now.timeIntervalSince1970-120)
+        if !CommandLine.arguments.contains("--lifecycle") {
+            for nodes in [false,true] {
+                var profile = m.profile!
+                if nodes { profile = Profile(groups:[entries[0]],primary:groups[0],nodeCount:8,ruleCount:1,updated:0) }
+                profile.format = "Clash"
+                profile.nodesOnly = nodes
+                profile.generatedGroup = nodes
+                profile.generatedRoute = nodes
+                profile.probeReplaced = !nodes
+                profile.local = nodes
+                let summary = ImportSummary(profile:profile,previous:nodes ? m.profile : nil,
+                    replacing:nodes,online:nodes,stale:false,busy:false,
+                    saveTitle:nodes ? "替换订阅" : "仅保存",connectTitle:nodes ? nil : "保存并连接本机代理",
+                    canConnect:true,cancel:{},confirm:{_ in})
+                let panel = NSHostingView(rootView:summary)
+                panel.appearance = NSAppearance(named:nodes ? .darkAqua : .aqua)
+                panel.frame = NSRect(origin:.zero,size:panel.fittingSize)
+                panel.layoutSubtreeIfNeeded()
+                precondition(panel.bounds.width <= 550 && panel.bounds.height < 580)
+                let bitmap = panel.bitmapImageRepForCachingDisplay(in:panel.bounds)!
+                panel.cacheDisplay(in:panel.bounds,to:bitmap)
+                try bitmap.representation(using:.png,properties:[:])!.write(
+                    to:dst.appendingPathComponent(nodes ? "replace-preview.png" : "import-preview.png"))
+            }
+        }
         m.sources = [.init(key:UUID(),name:"日常网络",current:"example"),.init(key:UUID(),name:"旅行备用",current:"second")]
         m.profile?.format = "Clash"
         m.canUndo = true

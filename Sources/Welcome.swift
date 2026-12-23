@@ -6,9 +6,9 @@ struct Welcome:View {
     @StateObject private var draft = ImportDraft()
 
     private var busy:Bool { !model.canChangeSource }
-    private func submit(connect:Bool) {
+    private func submit(connect:Bool,preview:ImportPreview? = nil) {
         guard !busy, draft.ready, model.sources.isEmpty else { return }
-        model.update(link:draft.link,mode:draft.mode,adding:draft.resolvedName([]),connect:connect)
+        model.update(link:draft.link,mode:draft.mode,adding:draft.resolvedName([]),connect:connect,preview:preview)
     }
     private var primary:String {
         if model.link == .local { return "校验并连接本机代理" }
@@ -26,7 +26,11 @@ struct Welcome:View {
                         .buttonStyle(.borderless).disabled(busy)
                 }
                 VStack(alignment:.leading,spacing:12) {
-                    ImportFields(model:model,draft:draft) { submit(connect:false) }
+                    ImportFields(model:model,draft:draft,saveTitle:"仅保存",
+                                 connectTitle:model.link == .local ? "保存并连接本机代理" :
+                                     model.serviceInstalled ? "保存并连接整机" : "保存后授权并连接整机") {
+                        submit(connect:$1,preview:$0)
+                    }
                     TextField("订阅名称（可选）",text:$draft.name)
                         .textFieldStyle(.roundedBorder).controlSize(.large)
                 }.disabled(busy)
@@ -98,8 +102,8 @@ struct Welcome:View {
                 Text("SingBar").font(.system(size:27,weight:.bold,design:.rounded))
             }
             Spacer()
-            Text("谁在下载？\n走了哪条线路？").font(.system(size:28,weight:.semibold)).lineSpacing(5)
-            Text("在实时曲线上选中一秒，查看当时的应用、分流规则和实际出口。")
+            Text("按应用看网速\n按连接查分流").font(.system(size:28,weight:.semibold)).lineSpacing(5)
+            Text("内置 sing-box。常用 Clash 订阅在本机转换，导入前可以先看结果。")
                 .foregroundStyle(.white.opacity(0.8)).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
             Signal(online:true).frame(height:86).padding(.horizontal,-32)
             Spacer()

@@ -171,7 +171,8 @@ class Portable
     tags = names + @groups.map { |g| g['tag'] } + [@direct]
     raise SyncError, '节点或组名重复、过长或含不支持的字符' unless tags.size <= 511 && tags.uniq == tags &&
       tags.all? { |n| n.is_a?(String) && n.bytesize.between?(1,250) && !n.match?(/[[:cntrl:]\/]/) && !%w[. ..].include?(n) }
-    if @groups.empty? || @groups.none? { |g| g['type']=='select' }
+    generated_group = @groups.none? { |g| g['type']=='select' }
+    if generated_group
       name = '节点选择'
       name += ' +' while tags.include?(name)
       group(name,'select',@groups.map { |g| g['tag'] }+names)
@@ -202,7 +203,8 @@ class Portable
     end
     rules = [{'action'=>'sniff'}, {'protocol'=>'dns','action'=>'hijack-dns'},
              {'clash_mode'=>'direct','outbound'=>@direct},{'clash_mode'=>'global','outbound'=>primary}]
-    rules << {'ip_is_private'=>true,'outbound'=>@direct} if @rules.empty? && !@final
+    generated_route = @rules.empty? && !@final
+    rules << {'ip_is_private'=>true,'outbound'=>@direct} if generated_route
     route = {'auto_detect_interface'=>true,'default_domain_resolver'=>'system','rules'=>rules+@rules,'rule_set'=>[],'final'=>final}
     dns = {'servers'=>[{'tag'=>'system','type'=>'local'}],'final'=>'system'}
     config = {'log'=>{'level'=>'error'},'outbounds'=>outs+@nodes+[{'type'=>'direct','tag'=>@direct}],
@@ -210,6 +212,8 @@ class Portable
     meta = {'groups'=>@groups,'primary'=>primary,'nodeCount'=>names.size,'ruleCount'=>@rules.size+1,
             'updated'=>Time.now.to_i,'format'=>@format,'nodesOnly'=>@only}
     meta['probeReplaced'] = true if @probe_replaced
+    meta['generatedGroup'] = true if generated_group
+    meta['generatedRoute'] = true if generated_route
     [config,meta]
   end
 end

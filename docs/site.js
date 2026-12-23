@@ -49,6 +49,7 @@ if (navigator.clipboard?.writeText) {
 }
 function openHelp() {
   if (location.hash === '#trust') document.querySelector('#trust').open = true
+  if (location.hash === '#mac-app-store') document.querySelector('#mac-app-store').open = true
 }
 window.addEventListener('hashchange', openHelp)
 for (const anchor of document.querySelectorAll('a[href="#trust"]')) anchor.onclick = () => {

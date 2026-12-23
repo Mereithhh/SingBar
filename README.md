@@ -1,6 +1,6 @@
-# SingBar · Mac 原生代理客户端
+# SingBar · 用 SwiftUI 写的 Mac 原生 sing-box 客户端
 
-**按应用看网速，按连接查分流。** SingBar 免费开源，内置 sing-box。粘贴常用的 Clash 或 sing-box 订阅就能用，无需把订阅交给在线转换网站。
+**哪个 App 刚才跑满了带宽？换完节点，网页真的走新线路了吗？** 拖动实时曲线回看流量高峰，点开连接就能核对分流规则和实际节点。SingBar 免费开源，常驻 Mac 菜单栏，内置 sing-box。
 
 [![下载 Mac 版 DMG](docs/download.svg)](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg)
 
@@ -8,22 +8,28 @@
 
 [官网](https://mereithhh.github.io/SingBar/) · [English](README.en.md) · [15 秒演示](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [订阅兼容性](#订阅兼容性) · [性能对比](#性能对比) · [讨论](https://github.com/Mereithhh/SingBar/discussions/1)
 
+- **预览订阅**　粘贴常用的 Clash 或 sing-box 订阅，在 Mac 上转换。先看节点、策略组、规则和 DNS 会怎么变，再决定要不要保存。
 - **查流量**　按上传或下载速度给应用排序。拖动曲线，回看最近 15 分钟流量高峰时的主要连接。
 - **查分流**　点一条连接，就能看到它来自哪个应用、命中了哪条规则、实际用了哪个节点。无法识别的应用会单独列出。
 - **换节点**　已有下载可以继续。SingBar 会用新连接核对换线结果。需要重试时，可以只断开一条旧连接。
 - **试订阅**　可以只让一个临时 Chrome 窗口走代理，其他应用不受影响。需要整台 Mac 分流时，打开整机 TUN。
 
-**实时概览约占 60 MiB 内存**，含 sing-box，测试时保持 512 条本机空闲连接。[查看测试条件](docs/measurements.md)
+**实时概览约占 61 MiB 内存**，含 sing-box。1.17 在 512 条本机空闲连接下测了 4 轮，隐藏窗口后均停止界面采样。[查看测试条件](docs/measurements.md)
 
 ![拖动流量峰值、查看分流、切换并验证出口。15 秒离线示例。](docs/demo.gif)
 
 演示使用模拟数据。实际联网需自备订阅或节点。
 
-## 和 Clash Verge Rev 怎么选？
+## 几款代理客户端怎么选？
 
-**SingBar** 用 SwiftUI 和 AppKit 开发，常驻 Mac 菜单栏。适合想用 [sing-box](https://github.com/SagerNet/sing-box)、在本机转换订阅、回看流量并核对换线结果的人。
+| 你的需求 | 可以选 |
+| --- | --- |
+| 在 Mac 上沿用 Clash 订阅，想看懂每个 App 的流量和分流 | **SingBar** 用 SwiftUI 和 AppKit 开发，支持转换前后对照、流量回看和换线验证。 |
+| 已有完整的 sing-box 配置，在苹果设备上直接运行 | [官方 sing-box for Apple](https://sing-box.sagernet.org/installation/clients/sfm/) 支持本地和远程配置，也使用 [SwiftUI](https://github.com/SagerNet/sing-box-for-apple/blob/5c4616dcaa26ddeb8ca6061df8fdf6e68ca720ac/ApplicationLibrary/Views/Connections/ConnectionDetailsView.swift#L3-L5)。 |
+| 想在多个桌面系统上用同一款 sing-box 客户端 | [GUI.for.SingBox](https://github.com/GUI-for-Cores/GUI.for.SingBox) 使用 Wails 和 Vue 3，支持跨平台使用。 |
+| 依赖远程节点提供器或复杂的 Mihomo 规则 | [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/tree/v2.5.10) 内置 Mihomo，支持 Windows、Linux 和 macOS。 |
 
-**[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/tree/v2.5.10)** 使用 Mihomo 内核，支持 Windows、Linux 和 macOS。如果你依赖远程节点提供器或复杂的 Mihomo 规则，继续用它更省事。迁移前可先核对 [SingBar 支持的配置](#订阅兼容性)。
+迁移前可以先核对 [SingBar 支持的配置](#订阅兼容性)，也可以在本机预览，无需把订阅交给在线转换网站。
 
 ## 性能对比
 
@@ -46,6 +52,8 @@
 
 [发布记录、SHA-256 校验值及源码](https://github.com/Mereithhh/SingBar/releases/latest) · [自行编译](#开发)
 
+**Mac App Store 版已列入计划。** 整机代理还需适配 [Apple 的沙盒要求](https://developer.apple.com/app-store/review/guidelines/#software-requirements)。目前尚未送审，上架时间未定。
+
 升级前先断开并退出旧版，再替换原位置的 App。源码安装通常在 `~/Applications`，请避免保留两个副本。订阅保存在应用之外。使用整机服务时，可在「订阅与设置」中检查和更新服务。
 
 ### 首次使用
@@ -57,6 +65,12 @@
 3. 点「校验并连接」或按 ⌘↩。只想保存时点「仅保存」。校验过程中也可以改为仅保存，关闭窗口会取消待执行的连接。校验失败不会连接。
 
 **会改我的原配置吗？** 「选择文件」只读取原文件。SingBar 把转换结果另存到自己的数据目录，用内置的 sing-box 校验。通用导入会重新生成本地端口、控制接口和 DNS 设置。选「仅节点」还会舍弃原分组和规则。[查看各格式保留哪些内容](#订阅兼容性)。
+
+**想先看结果？** 首次添加、新增或替换订阅时，点「预览导入」。确认会保存刚刚校验过的那份内容，无需再次下载。取消会删除预览，不影响已有订阅。如果原订阅已刷新，请重新预览。
+
+| 首次导入，查看转换结果 | 替换订阅，对比保存前后的变化 |
+| --- | --- |
+| ![浅色模式下的导入预览](docs/import-preview.png) | ![深色模式下切换至仅节点，原规则和 DNS 将被舍弃](docs/replace-preview.png) |
 
 目前仅支持 macOS 14 及以上版本。想只代理个别应用，可用本机端口或下方的临时 Chrome 窗口。SingBar 不会替你打开 macOS 的系统代理开关。
 

@@ -150,11 +150,11 @@ private struct SubscriptionSettings: View {
     private var busy:Bool { model.syncing || model.phase.busy || model.joined || model.managingService || model.applying }
     private var adding:Bool { model.sources.isEmpty || draft.action == "add" }
     private var editing:Bool { adding || !draft.action.isEmpty }
-    private func submit() {
+    private func submit(_ preview:ImportPreview? = nil) {
         guard !busy, !draft.link.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return }
         let name = draft.resolvedName(model.sources)
         draft.submitted = true
-        model.update(link:draft.link,mode:draft.mode,adding:adding ? name : nil)
+        model.update(link:draft.link,mode:draft.mode,adding:adding ? name : nil,preview:preview)
     }
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
@@ -200,7 +200,7 @@ private struct SubscriptionSettings: View {
                       primaryButton:.default(Text("应用并重连")) { model.applyUpdate(update.id) },
                       secondaryButton:.cancel(Text("稍后再说")))
             }
-            .onChange(of:model.syncing) { _,running in
+            .onReceive(model.$syncing) { running in
                 if !running && draft.submitted {
                     draft.submitted = false
                     if model.error == nil { draft.reset() }
@@ -287,9 +287,12 @@ private struct SubscriptionSettings: View {
                 Button("取消") { draft.reset() }
             }
         } else {
-            ImportFields(model:model,draft:draft,submit:submit)
+            ImportFields(model:model,draft:draft,
+                         saveTitle:adding ? (model.online ? "保存为备用" : "保存并选中") : "替换订阅") { preview,_ in
+                submit(preview)
+            }
             HStack {
-                Button(adding ? (model.online ? "验证并保存" : "验证并选中") : "验证并替换",action:submit)
+                Button(adding ? (model.online ? "验证并保存" : "验证并选中") : "验证并替换") { submit() }
                     .buttonStyle(.borderedProminent).disabled(draft.link.isEmpty)
                 if !model.sources.isEmpty { Button("取消") { draft.reset() } }
                 Text("地址和凭据仅存本机，转换无需第三方服务。").captionLabel()

@@ -17,8 +17,10 @@ extension ReplayTest {
         require_relative 'real/sync'
         class Fixture < Subscription
           def download(uri, **options)
-            metadata(JSON.parse(File.read(File.join(@root,'headers'))))
-            File.read(File.join(@root,'body'))
+            fixture = File.expand_path('../..',__dir__)
+            File.open(File.join(fixture,'requests'),'a') { |f| f.write('x') }
+            metadata(JSON.parse(File.read(File.join(fixture,'headers'))))
+            File.read(File.join(fixture,'body'))
           end
         end
         abort unless ARGV.length == 2 || ARGV.drop(2) == ['--stdin','auto']
@@ -34,9 +36,20 @@ extension ReplayTest {
         }
         try response(a)
         let link = "https://example.org/subscription"
-        let first = try await store.update(link:link)
-        try store.add(first,name:"Example",initial:Preferences(choices:["节点选择":"A"],link:.local))
         let m = Model(store,ports:(17897,19098))
+        let request = ImportPreview.Request(link:link,mode:"auto",replacing:false,selected:nil)
+        let preview = try await ImportPreview(store:store,request:request)
+        let first = preview.id
+        precondition(store.index == nil && !m.syncing && m.profile == nil && m.active == nil)
+        precondition(preview.profile.generatedGroup == true && preview.profile.generatedRoute == true)
+        precondition(preview.profile.quota?["download"] == 100)
+        try response(b)
+        m.update(link:link,adding:"Example",preview:preview)
+        for await busy in m.$syncing.values where !busy { break }
+        let requests = try Data(contentsOf:root.appendingPathComponent("requests"))
+        precondition(m.error == nil && requests.count == 1 && store.index?.current == first)
+        precondition(m.current["节点选择"] == "A" && !m.online && m.link == .local)
+        print("remote import preview: one request, same checked snapshot committed, no connection OK")
         var approvals = 0
         let approval = m.afterApproval { _ in approvals += 1 }
         m.saveWithoutConnecting()
@@ -48,6 +61,10 @@ extension ReplayTest {
         guard let original = m.active, m.online else { fatalError("local proxy") }
         defer { m.active?.stop() }
         let fd = openEcho(port); defer { close(fd) }
+        let replacement = try await ImportPreview(store:store,request:.init(link:link,mode:"auto",
+                                                 replacing:true,selected:store.index?.selected))
+        precondition(m.active === original && store.index?.current == first && !m.pending)
+        echo(fd)
         func refresh(automatic:Bool = false) async {
             m.update(automatic:automatic)
             for await busy in m.$syncing.values where !busy { break }
@@ -62,6 +79,8 @@ extension ReplayTest {
         await refresh(automatic:true)
         precondition(m.pending && !m.canSwitchToTunnel && m.profile?.nodeCount == 1)
         let stale = m.pendingUpdate!.id
+        let outdated = try? replacement.take(in:store,link:link,mode:"auto",replacing:true)
+        precondition(outdated == nil && store.index?.current == stale && store.index?.previous == first)
         await refresh()
         precondition(m.pendingUpdate?.id == stale && store.index?.previous == first)
         echo(fd)

@@ -48,6 +48,7 @@ Dir.mktmpdir('portable-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|
   [text,Base64.strict_encode64(text)].each do |fixture|
     cfg,meta,source = verify(sub,fixture)
     raise unless meta['local'] && meta['nodeCount']==6 && source=={'mode'=>'local'}
+    raise unless meta['generatedGroup'] && meta['generatedRoute']
     obs = cfg['outbounds']
     raise unless obs[1..6].map { |o| o['type'] }.sort == Portable::PROTOCOLS.sort
     raise unless obs[3]['password']=='p@ss' && obs[2].dig('transport','path')=='/test'
@@ -72,6 +73,10 @@ Dir.mktmpdir('portable-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|
   YAML
   cfg,meta = verify(sub,yaml)
   raise unless meta['format']=='Clash' && meta['primary']=='Choice' && meta['ruleCount']==5
+  raise if meta['generatedGroup'] || meta['generatedRoute']
+  auto_only = yaml.lines.reject { |line| line.include?('type: select') }.join.sub('MATCH,Choice','MATCH,Ordered')
+  _,added = verify(sub,auto_only)
+  raise unless added['generatedGroup'] && !added['generatedRoute'] && added['groups'].size == 3
   raise unless cfg['route']['rules'].last(4).map { |r| r['outbound'] || r['action'] }==%w[DIRECT Ordered reject DIRECT]
   native = {'outbounds'=>cfg['outbounds'],'route'=>{'rules'=>cfg['route']['rules'].last(4),'final'=>'Choice'}}
   native['inbounds'] = [{'type'=>'mixed','listen'=>'0.0.0.0','listen_port'=>8989}]
@@ -97,6 +102,7 @@ Dir.mktmpdir('portable-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|
   reject(unsupported)
   minimal,meta = verify(sub,unsupported,'nodes')
   raise unless meta['nodesOnly'] && meta['groups'].length==1 && minimal.dig('route','rules').last['ip_is_private']
+  raise unless meta['generatedGroup'] && meta['generatedRoute']
   reject(yaml.sub('One, Two]}','Choice, Two]}'))
   reject(yaml.sub('MATCH,Choice','MATCH,Missing'))
   reject(yaml.sub('DOMAIN,example.org','GEOIP,CN'))

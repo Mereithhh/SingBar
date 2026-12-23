@@ -1,4 +1,4 @@
-# SingBar · Native Mac proxy client
+# SingBar · A native SwiftUI client for sing-box on Mac
 
 **See bandwidth by app and routing by connection.** SingBar is a free, open-source menu bar app with sing-box built in. Paste a supported Clash or sing-box subscription to convert it on your Mac.
 
@@ -8,17 +8,23 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 
 [15-second demo](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [Release files and SHA-256](https://github.com/Mereithhh/SingBar/releases/latest) · [Measurements](docs/measurements.md) · [Discussion](https://github.com/Mereithhh/SingBar/discussions/1)
 
+- Preview a subscription on your Mac. Review nodes, groups, rules and DNS before saving.
 - Rank apps by upload or download speed. Scrub through 15 minutes of samples to see which connections drove a spike.
 - Inspect the matching rule and actual exit. Switch nodes without forcing existing downloads to reconnect. Check the next matching connection or close just one old connection.
 - Try a subscription in an isolated Chrome window before enabling system-wide routing.
 
-The live overview and bundled core used **about 60 MiB combined** with 512 idle loopback connections in our benchmark.
+The live overview and bundled core used **about 61 MiB combined** with 512 idle loopback connections in four runs on 1.17. UI sampling stopped when the window was hidden.
 
 ![Inspect a spike, switch routes and verify a new connection using synthetic data](docs/demo.gif)
 
-## Choosing between SingBar and Clash Verge Rev
+## Which client fits your setup?
 
-SingBar is a native SwiftUI and AppKit client for [sing-box](https://github.com/SagerNet/sing-box) on Mac. Choose it for local subscription conversion, traffic history and route verification. [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/tree/v2.5.10) uses Mihomo and supports Windows, Linux and macOS. It is a better fit for remote proxy providers or complex Mihomo configurations.
+- Choose **SingBar** for a native SwiftUI and AppKit menu bar app that converts Clash subscriptions locally, shows traffic history by app and verifies the exit on new connections.
+- Already have a complete sing-box configuration? [sing-box for Apple](https://sing-box.sagernet.org/installation/clients/sfm/) runs local and remote profiles and also uses [SwiftUI](https://github.com/SagerNet/sing-box-for-apple/blob/5c4616dcaa26ddeb8ca6061df8fdf6e68ca720ac/ApplicationLibrary/Views/Connections/ConnectionDetailsView.swift#L3-L5).
+- [GUI.for.SingBox](https://github.com/GUI-for-Cores/GUI.for.SingBox) uses Wails and Vue 3 for a cross-platform sing-box interface.
+- [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/tree/v2.5.10) runs Mihomo on Windows, Linux and macOS. It is a better fit for remote proxy providers or complex Mihomo configurations.
+
+## Performance
 
 On the same Mac with 512 loopback connections, SingBar's bundled core used **23% less memory**. Mihomo returned the connection list faster and had slightly higher encrypted throughput.
 
@@ -36,6 +42,8 @@ The table excludes both desktop interfaces. Internet speeds depend on the networ
 1. Open [SingBar-macOS.dmg](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg), drag SingBar to Applications and eject the disk image. The engine is included. No Homebrew, compiler or terminal required.
 2. Open SingBar from Applications. **This build is ad hoc signed. It lacks Apple Developer ID signing and notarization.** If macOS cannot verify the developer or check the app for malware, review [Apple’s guidance](https://support.apple.com/en-us/102445). Only consider Open Anyway in Privacy & Security if you trust the download. Stop if macOS reports damage or malware.
 
+A Mac App Store edition is planned. System-wide routing needs work to meet [Apple’s sandbox requirements](https://developer.apple.com/app-store/review/guidelines/#software-requirements). We have no submission or release date yet.
+
 To upgrade, disconnect and quit the old version, then replace the app in its original location. Source builds normally live in `~/Applications`. Profiles are stored separately. Check the installed TUN service for updates in Settings.
 
 ![First run, with local proxy selected](docs/welcome.png)
@@ -45,6 +53,12 @@ To upgrade, disconnect and quit the old version, then replace the app in its ori
 3. Press ⌘↩ to validate and connect. Select **仅保存** to save without connecting. Closing the window during validation cancels the pending connection. Manage additional subscriptions under **订阅与设置**.
 
 **Will it rewrite my file?** SingBar reads the selected file and checks a converted copy in its own data directory with the bundled sing-box. Generic imports generate local listeners, a control interface and DNS settings. **仅节点** also discards original groups and rules. SingBar runs on macOS 14 or later and leaves macOS system proxy settings alone.
+
+**Preview before saving.** Choose **预览导入** when adding or replacing a subscription. Confirm to save the validated copy without another download. Cancel to discard it. If the original subscription has refreshed, preview it again.
+
+| First import | Replacing a subscription in nodes-only mode |
+| --- | --- |
+| ![Import preview in light mode](docs/import-preview.png) | ![Dark mode showing which settings will be discarded](docs/replace-preview.png) |
 
 ### Try a separate Chrome window
 

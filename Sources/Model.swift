@@ -501,7 +501,8 @@ import Combine
         connectAfterImport = false
         approvalRevision += 1
     }
-    func update(link:String? = nil, mode:String = "auto", adding:String? = nil, connect:Bool = false, automatic:Bool = false) {
+    func update(link:String? = nil, mode:String = "auto", adding:String? = nil, connect:Bool = false,
+                automatic:Bool = false, preview:ImportPreview? = nil) {
         guard !syncing && !joined && !phase.busy && !managingService, adding == nil || link != nil else { return }
         let activate = canChangeSource
         guard adding == nil || activate || online else { return }
@@ -514,6 +515,7 @@ import Combine
         Task {
             var saved = false
             defer {
+                preview?.discard()
                 let start = saved && connectAfterImport && phase == .off && initial == preferences
                 connectAfterImport = false
                 syncing = false
@@ -523,7 +525,12 @@ import Combine
             do {
                 let prior = sources.first?.current
                 let running = active?.id
-                let id = try await store.update(link:link,mode:mode,running:running)
+                let id:String
+                if let preview {
+                    id = try preview.take(in:store,link:link,mode:mode,replacing:adding == nil)
+                } else {
+                    id = try await store.update(link:link,mode:mode,running:running)
+                }
                 do {
                     if let adding {
                         try store.add(id,name:adding,activate:activate,initial:initial)

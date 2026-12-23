@@ -6,12 +6,24 @@ final class ImportDraft:ObservableObject {
     @Published var link = ""
     @Published var mode = "auto"
     @Published var content = ""
+    @Published var review:ImportPreview.Request? {
+        didSet {
+            guard oldValue?.id != review?.id else { return }
+            // A dismissed SwiftUI sheet can outlive the form. Drop its
+            // private files as soon as the presentation binding changes.
+            candidate?.discard()
+            candidate = nil
+            previewError = nil
+        }
+    }
+    @Published var candidate:ImportPreview?
+    @Published var previewError:String?
     @Published var deletion: SavedSource?
     @Published var reconnect: SubscriptionUpdate?
     @Published var submitted = false
     func reset(_ next:String = "", name:String = "") {
         action = next; self.name = name; mode = "auto"
-        link = ""; content = ""; submitted = false
+        link = ""; content = ""; submitted = false; review = nil
     }
     func resolvedName(_ sources:[SavedSource]) -> String {
         let trimmed = name.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -28,7 +40,9 @@ struct ImportFields:View {
     @ObservedObject var model:Model
     @ObservedObject var draft:ImportDraft
     @FocusState private var addressFocused:Bool
-    let submit:()->Void
+    let saveTitle:String
+    var connectTitle:String? = nil
+    let submit:(ImportPreview?,Bool)->Void
     private func take(_ text:String?,from:String) {
         guard let text, (1...2_097_152).contains(text.utf8.count) else {
             draft.link = ""; draft.content = ""
@@ -42,8 +56,10 @@ struct ImportFields:View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
+        let action = draft.action
         panel.begin { result in
-            guard result == .OK, let url = panel.url else { return }
+            guard result == .OK, let url = panel.url, draft.action == action, draft.review == nil,
+                  !model.syncing else { return }
             guard let attrs = try? url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey]),
                   attrs.isRegularFile == true,let size = attrs.fileSize,size <= 2_097_152,
                   let handle = try? FileHandle(forReadingFrom:url) else { take(nil,from:""); return }
@@ -55,7 +71,7 @@ struct ImportFields:View {
     var body:some View {
         HStack {
             if draft.content.isEmpty {
-                SecureField("HTTPS 订阅地址或节点链接",text:$draft.link).onSubmit(submit)
+                SecureField("HTTPS 订阅地址或节点链接",text:$draft.link).onSubmit { submit(nil,false) }
                     .textFieldStyle(.roundedBorder).controlSize(.large)
                     .focused($addressFocused).onAppear { addressFocused = true }
             } else {
@@ -66,9 +82,24 @@ struct ImportFields:View {
             Button("粘贴内容") { take(NSPasteboard.general.string(forType:.string),from:"剪贴板") }
             Button("选择文件…",action:readFile).keyboardShortcut("o",modifiers:.command)
         }
-        Picker("导入方式",selection:$draft.mode) {
-            Text("自动识别").tag("auto"); Text("仅节点").tag("nodes"); Text("同源双格式").tag("pair")
-        }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        HStack {
+            Picker("导入方式",selection:$draft.mode) {
+                Text("自动识别").tag("auto"); Text("仅节点").tag("nodes"); Text("同源双格式").tag("pair")
+            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer()
+            Button {
+                draft.review = .init(link:draft.link,mode:draft.mode,replacing:draft.action == "replace",
+                               selected:model.sources.first)
+            } label: { Label("预览导入",systemImage:"eye") }
+                .disabled(!draft.ready)
+                .help("校验并查看转换结果。确认前不会加入订阅列表或改变连接。")
+        }.sheet(item:$draft.review) { request in
+            ImportPreviewSheet(model:model,draft:draft,request:request,saveTitle:saveTitle,connectTitle:connectTitle) { preview,connect in
+                draft.candidate = nil
+                draft.review = nil
+                submit(preview,connect)
+            }
+        }
         Text(draft.mode == "pair" ? "用于同一地址可分别返回 Clash 与 sing-box 的订阅，交叉检查策略与规则。" :
              draft.mode == "nodes" ? "丢弃原策略、规则和 DNS。私网直连，其他流量交给「节点选择」，使用系统 DNS。" :
              "支持 Clash、sing-box JSON、节点链接和 Base64 列表。不兼容的策略会提示你选择处理方式。").captionLabel()
