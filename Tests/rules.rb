@@ -6,9 +6,20 @@ rules = ['AND,((DOMAIN-SUFFIX,example.org),(NETWORK,UDP)),DIRECT',
 route = {'rules'=>[{'type'=>'logical','mode'=>'and','rules'=>[{'domain_suffix'=>['example.org']},{'network'=>['udp']}],'outbound'=>'DIRECT'},
                    {'port'=>[80,443,8080],'outbound'=>'DIRECT'}],'final'=>'DIRECT'}
 s.check_rules(rules,route)
-[proc{|r|r['rules'][0]['rules'][1]['network']=['tcp']},
+mutations = [proc{|r|r['rules'][0]['rules'][1]['network']=['tcp']},
  proc{|r|r['rules'][1]['port'][1]=444},proc{|r|r['rules'].reverse!},
- proc{|r|r['final']='OTHER'},proc{|r|r['rules'].pop}].each do |change|
+ proc{|r|r['final']='OTHER'},proc{|r|r['rules'].pop},
+ proc{|r|r['rules'][1]['invert']=true},proc{|r|r['rules'][0]['network']='tcp'},
+ proc{|r|r['rules'][1]['domain']='example.org'},
+ proc{|r|r['rules'][1]['action']='sniff'},
+ proc{|r|r['rules'].insert(1,{'clash_mode'=>'direct','outbound'=>'DIRECT'})},
+ proc{|r|r['rules'].unshift({'action'=>'sniff','domain'=>'example.org'})},
+ proc{|r|r['rules'].unshift({'action'=>'hijack-dns','protocol'=>'tcp'})},
+ proc{|r|r['rules'].unshift({'clash_mode'=>'direct','outbound'=>'OTHER'})},
+ proc{|r|r['rules'].unshift({'clash_mode'=>'global','outbound'=>'DIRECT'})},
+ proc{|r|r['rules'].unshift({'clash_mode'=>'direct','outbound'=>'DIRECT','domain'=>'example.org'})},
+ proc{|r|2.times { r['rules'].unshift({'clash_mode'=>'direct','outbound'=>'DIRECT'}) }}]
+mutations.each do |change|
   bad = JSON.parse(JSON.generate(route))
   change.call(bad)
   begin
@@ -17,7 +28,10 @@ s.check_rules(rules,route)
   rescue SyncError
   end
 end
-puts 'rule integrity OK (5 regressions)'
+prefix = [{'action'=>'sniff'}, {'action'=>'hijack-dns','protocol'=>['dns']},
+          {'clash_mode'=>'direct','outbound'=>'DIRECT'}, {'clash_mode'=>'global','outbound'=>'Choice'}]
+s.check_rules(rules, route.merge('rules'=>prefix+route['rules']),['Choice'])
+puts "rule integrity OK (#{mutations.size} regressions and valid system prefix)"
 
 require 'tmpdir'
 Dir.mktmpdir('source-test-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|

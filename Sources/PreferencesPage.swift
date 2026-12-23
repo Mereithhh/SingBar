@@ -50,50 +50,15 @@ struct PreferencesPage: View {
 
 private struct SubscriptionSettings: View {
     @ObservedObject var model:Model
-    private final class Draft:ObservableObject {
-        @Published var action = ""
-        @Published var name = ""
-        @Published var link = ""
-        @Published var mode = "auto"
-        @Published var content = ""
-        @Published var deletion: SavedSource?
-        @Published var submitted = false
-        func reset(_ next:String = "", name:String = "") {
-            action = next; self.name = name; mode = "auto"
-            link = ""; content = ""; submitted = false
-        }
-    }
-    @StateObject private var draft = Draft()
+    @StateObject private var draft = ImportDraft()
     private var busy:Bool { model.syncing || model.phase.busy || model.joined || model.managingService || model.applying }
     private var adding:Bool { model.sources.isEmpty || draft.action == "add" }
     private var editing:Bool { adding || !draft.action.isEmpty }
     private func submit() {
         guard !busy, !draft.link.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return }
-        let name = draft.name.isEmpty ? "订阅 \(model.sources.count+1)" : draft.name
+        let name = draft.resolvedName(model.sources)
         draft.submitted = true
         model.update(link:draft.link,mode:draft.mode,adding:adding ? name : nil)
-    }
-    private func take(_ text:String?,from:String) {
-        guard let text, (1...2_097_152).contains(text.utf8.count) else {
-            model.error = "请选择不超过 2 MiB 的 UTF-8 配置或节点文本"; return
-        }
-        model.error = nil
-        draft.link = text
-        draft.content = "\(from) · \(ByteCountFormatter.string(fromByteCount:Int64(text.utf8.count),countStyle:.file))"
-    }
-    private func readFile() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.begin { result in
-            guard result == .OK, let url = panel.url else { return }
-            guard let attrs = try? url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey]),
-                  attrs.isRegularFile == true,let size = attrs.fileSize,size <= 2_097_152,
-                  let handle = try? FileHandle(forReadingFrom:url) else { take(nil,from:""); return }
-            defer { try? handle.close() }
-            let bytes = try? handle.read(upToCount:2_097_153)
-            take(bytes.flatMap { String(data:$0,encoding:.utf8) },from:"本地文件")
-        }
     }
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
@@ -154,6 +119,9 @@ private struct SubscriptionSettings: View {
                     .disabled(!model.canChangeSource).accessibilityLabel("删除 " + source.name)
             }
             Text("\(p.nodeCount) 个节点 · \(p.groups.count) 个策略组 · \(p.ruleCount) 条规则")
+            if p.probeReplaced == true {
+                Text("原测速地址已替换为 www.gstatic.com/generate_204，自动选线结果可能不同。").captionLabel()
+            }
             if let q = p.quota { quota(q) }
             HStack {
                 Text(model.pending ? "已验证新版本，重连后生效" : model.updateText + (p.local == true ? " · 本地配置" : " · 每 \(p.refreshHours ?? 12) 小时更新")).captionLabel()
@@ -203,26 +171,9 @@ private struct SubscriptionSettings: View {
                 Button("取消") { draft.reset() }
             }
         } else {
+            ImportFields(model:model,draft:draft,submit:submit)
             HStack {
-                if draft.content.isEmpty {
-                    SecureField("HTTPS 订阅地址或节点链接",text:$draft.link).onSubmit(submit)
-                        .textFieldStyle(.roundedBorder).controlSize(.large)
-                } else {
-                    Label(draft.content,systemImage:"lock.fill")
-                    Button("清空") { draft.content = ""; draft.link = "" }
-                    Spacer()
-                }
-                Button("粘贴内容") { take(NSPasteboard.general.string(forType:.string),from:"剪贴板") }
-                Button("选择文件…",action:readFile)
-            }
-            Picker("导入方式",selection:$draft.mode) {
-                Text("自动识别").tag("auto"); Text("仅节点").tag("nodes"); Text("同源双格式").tag("pair")
-            }.pickerStyle(.segmented).labelsHidden().frame(width:330)
-            Text(draft.mode == "pair" ? "用于同一地址可分别返回 Clash 与 sing-box 的订阅，交叉检查策略与规则。" :
-                 draft.mode == "nodes" ? "丢弃原策略、规则和 DNS。私网直连，其他流量交给「节点选择」，使用系统 DNS。" :
-                 "支持 Clash、sing-box JSON、节点链接和 Base64 列表。不兼容的策略会提示你选择处理方式。").captionLabel()
-            HStack {
-                Button(adding ? (model.online ? "验证并保存" : "验证并启用") : "验证并替换",action:submit)
+                Button(adding ? (model.online ? "验证并保存" : "验证并选中") : "验证并替换",action:submit)
                     .buttonStyle(.borderedProminent).disabled(draft.link.isEmpty)
                 if !model.sources.isEmpty { Button("取消") { draft.reset() } }
                 Text("地址和凭据仅存本机，转换无需第三方服务。").captionLabel()

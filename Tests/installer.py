@@ -3,11 +3,11 @@ from pathlib import Path
 import os, subprocess as sp, sys, tempfile, shlex
 if os.geteuid()==0: sys.exit("test must run unprivileged")
 os.umask(0o077)
-tmp=Path(os.environ.get("SINGBAR_TMP",Path.cwd()/"build/tests"))
+tmp=Path(os.environ.get("SINGBAR_TMP",Path.cwd()/"build/tests")).resolve()
 tmp.mkdir(parents=True,exist_ok=True)
-with tempfile.TemporaryDirectory(dir=tmp,prefix='installer-') as name:
+with tempfile.TemporaryDirectory(dir=tmp,prefix="installer test ") as name:
     base=Path(name)
-    assert shlex.quote(name)==name
+    quoted=shlex.quote(name)
     helper=base/'Helpers'
     helper.mkdir()
     for item in ['SingTunnel','sing-box']:
@@ -17,9 +17,9 @@ with tempfile.TemporaryDirectory(dir=tmp,prefix='installer-') as name:
     stub.write_text(f'''#!/bin/sh
 set -e
 case "$1" in
-  print) test -f {base}/loaded ;;
-  bootout) /bin/rm {base}/loaded ;;
-  bootstrap) /usr/bin/touch {base}/loaded ;;
+  print) test -f {quoted}/loaded ;;
+  bootout) /bin/rm {quoted}/loaded ;;
+  bootstrap) /usr/bin/touch {quoted}/loaded ;;
   *) exit 1 ;;
 esac
 ''')
@@ -35,9 +35,13 @@ esac
 }
 ''')
     sp.run(['swiftc','-parse-as-library','Sources/Storage.swift','Sources/Tunnel.swift','Helper/Gate.swift',code,'-o',base/'gen'],check=True)
-    command=sp.check_output([base/'gen',base],text=True)
-    command=command.replace('/bin/launchctl',str(stub)).replace('/Library/PrivilegedHelperTools',name)
-    command=command.replace('/Library/LaunchDaemons',name).replace('/usr/sbin/chown root:wheel','/usr/bin/true')
+    # The generated command wraps the install script in a second shell.
+    # Substitute paths in that script before quoting the outer command.
+    args = shlex.split(sp.check_output([base/'gen',base],text=True))
+    assert args[:-1] == ['/usr/bin/env','-i','PATH=/usr/bin:/bin:/usr/sbin:/sbin','/bin/sh','-c']
+    command=args[-1]
+    command=command.replace('/bin/launchctl',shlex.quote(str(stub))).replace('/Library/PrivilegedHelperTools',quoted)
+    command=command.replace('/Library/LaunchDaemons',quoted).replace('/usr/sbin/chown root:wheel','/usr/bin/true')
     command=command.replace('/usr/bin/install -o root -g wheel','/usr/bin/install')
     command=command.replace('= 0 ] && [ -f "$d/owner"',f'= {os.getuid()} ] && [ -f "$d/owner"')
     if any(s in command for s in ['/bin/launchctl','/Library/PrivilegedHelperTools','/Library/LaunchDaemons']):
@@ -51,7 +55,7 @@ esac
     job.write_text('original')
     for enabled in [False,True]:
         if enabled: loaded.touch()
-        r=sp.run(['/bin/sh','-c',command],timeout=10)
+        r=sp.run([*args[:-1],command],timeout=10)
         # The staged helper deliberately fails after launchd registration.
         assert r.returncode==13, r.returncode
         assert (d/'previous').read_text()=='previous' and job.read_text()=='original'

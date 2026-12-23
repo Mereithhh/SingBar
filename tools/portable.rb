@@ -66,7 +66,7 @@ class Portable
     policy_error if source.dig('dns','enable') || !source.fetch('hosts',{}).empty?
     source.fetch('proxy-groups',[]).each do |g|
       policy_error if g['use'] || g['include-all'] || g['filter'] || g['exclude-filter']
-      group(g.fetch('name'),g.fetch('type'),g.fetch('proxies'),nil,g.fetch('interval',300))
+      group(g.fetch('name'),g.fetch('type'),g.fetch('proxies'),nil,g.fetch('interval',300),g)
     end
     rules = source.fetch('rules',[])
     rules.each_with_index do |line,i|
@@ -100,7 +100,9 @@ class Portable
       when 'selector','urltest'
         next if @only
         policy_error unless (o.keys-%w[type tag outbounds default url interval tolerance interrupt_exist_connections]).empty?
-        group(o.fetch('tag'),o['type']=='selector' ? 'select' : 'url-test',o.fetch('outbounds'),o['default'])
+        policy_error if o['interrupt_exist_connections']
+        seconds = o['interval'] ? duration(o['interval']) : 300
+        group(o.fetch('tag'),o['type']=='selector' ? 'select' : 'url-test',o.fetch('outbounds'),o['default'],seconds,o)
       when 'block','dns'
         policy_error unless @only
       else
@@ -121,10 +123,23 @@ class Portable
     end
   end
 
-  def group(tag,kind,members,default=nil,interval=300)
+  def duration(value)
+    policy_error unless value.is_a?(String) && value.match?(/\A(?:\d+h)?(?:\d+m)?(?:\d+s)?\z/)
+    value.scan(/(\d+)([hms])/).sum { |n,unit| n.to_i * {'h'=>3600,'m'=>60,'s'=>1}.fetch(unit) }
+  end
+
+  def group(tag,kind,members,default=nil,interval=300,options={})
     policy_error unless %w[select fallback url-test].include?(kind) && members.is_a?(Array) && members.size.between?(1,500)
     policy_error unless members.uniq == members && (!default || members.include?(default))
-    @groups << {'tag'=>tag,'type'=>kind,'members'=>members,'default'=>default,'interval'=>[[Integer(interval),60].max,86400].min}
+    seconds = Integer(interval).clamp(60,86400)
+    g = {'tag'=>tag,'type'=>kind,'members'=>members,'default'=>default,'interval'=>seconds}
+    if options.key?('tolerance')
+      value = options['tolerance']
+      policy_error unless kind == 'url-test' && value.is_a?(Integer) && value.between?(0,65535)
+      g['tolerance'] = value
+    end
+    @probe_replaced = true if options['url'] && options['url'] != PROBE
+    @groups << g
   end
 
   def validate_node(o)
@@ -180,6 +195,7 @@ class Portable
       o['default'] = default if default
       if g['type'] == 'url-test'
         o.merge!('url'=>PROBE,'interval'=>"#{g['interval']}s")
+        o['tolerance'] = g.delete('tolerance') if g.key?('tolerance')
       end
       g['url'] = PROBE
       o
@@ -193,6 +209,7 @@ class Portable
               'dns'=>dns,'route'=>route}
     meta = {'groups'=>@groups,'primary'=>primary,'nodeCount'=>names.size,'ruleCount'=>@rules.size+1,
             'updated'=>Time.now.to_i,'format'=>@format,'nodesOnly'=>@only}
+    meta['probeReplaced'] = true if @probe_replaced
     [config,meta]
   end
 end

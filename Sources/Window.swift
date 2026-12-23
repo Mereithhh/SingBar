@@ -6,6 +6,15 @@ struct MainWindow: View {
     @ObservedObject var dash: Dashboard
     private var example:Dashboard? { dash.example }
     var body: some View {
+        if dash.showingSetup && model.sources.isEmpty && example == nil {
+            Welcome(model:model,dash:dash)
+        } else {
+            dashboard.onAppear {
+                if dash.showingSetup { dash.open(.overview) }
+            }
+        }
+    }
+    private var dashboard:some View {
         HStack(spacing:0) {
             sidebar
             Divider()

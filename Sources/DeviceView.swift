@@ -81,7 +81,7 @@ struct DevicePanel: View {
                     catch { model.error = "示例数据无法加载" }
                 }.buttonStyle(.borderless).disabled(model.phase.busy)
                 if model.profile == nil {
-                    Button("添加订阅") { dash.open(.settings) }.buttonStyle(.borderedProminent)
+                    Button("添加订阅") { dash.beginSetup() }.buttonStyle(.borderedProminent)
                 } else if model.phase == .off {
                     Button(model.link == .tun ? model.actionTitle + " TUN" : "连接本机代理") { model.toggle() }
                         .buttonStyle(.borderedProminent).disabled(!model.canToggle)

@@ -15,8 +15,54 @@ import Darwin
         try manyFlows()
         try device()
         try demo(store)
+        try await onboarding(store,port:args[3])
         try await library(store)
         try await realCore(store,port:args[3])
+    }
+    static func onboarding(_ parent:Store,port:String) async throws {
+        let store = Store(root:parent.root.appendingPathComponent("first run"),bin:parent.bin)
+        try store.prepare()
+        let m = Model(store,ports:(17897,19098))
+        let desktop = Desktop(model:m)
+        let draft = ImportDraft()
+        precondition(m.link == .local && !m.canToggle && desktop.dash.showingSetup)
+        precondition(!desktop.dash.running && draft.resolvedName([]) == "订阅 1")
+        precondition(draft.resolvedName([SavedSource(name:"订阅 2",current:"b")]) == "订阅 1")
+        m.update(link:"invalid://never-echo",adding:"One",connect:true)
+        for await busy in m.$syncing.values where !busy { break }
+        precondition(m.error != nil && !m.error!.contains("never-echo") && m.sources.isEmpty)
+        precondition(!m.connectAfterImport && m.active == nil && !m.managingService)
+        let uri = "ss://aes-128-gcm:example@192.0.2.8:443#Example"
+        m.setLink(.tun)
+        m.update(link:uri,adding:"Saved")
+        for await busy in m.$syncing.values where !busy { break }
+        precondition(m.phase == .off && m.active == nil && !m.managingService && store.prefs.link == .tun)
+        m.changeSource { try store.removeSource(m.sources[0].id) }
+        precondition(m.link == .local && m.sources.isEmpty)
+        m.update(link:uri,adding:"Closed",connect:true)
+        precondition(m.connectAfterImport)
+        desktop.windowWillClose(Notification(name:NSWindow.willCloseNotification))
+        for await busy in m.$syncing.values where !busy { break }
+        precondition(m.phase == .off && m.active == nil && m.sources.count == 1 && !m.connectAfterImport)
+        m.changeSource { try store.removeSource(m.sources[0].id) }
+        m.setLink(.tun)
+        m.setLink(.local)
+        m.update(link:uri,adding:"Home",connect:true)
+        m.setLink(.tun) // An operation started in local mode cannot escalate during validation.
+        precondition(m.link == .local)
+        for await busy in m.$syncing.values where !busy { break }
+        for await phase in m.$phase.values where phase == .on || phase == .off { break }
+        precondition(m.online && m.link == .local && store.prefs.link == .local && !m.managingService)
+        precondition(Model(store).link == .local)
+        let running = try parse(m.active!.directory.appendingPathComponent("config.json"))
+        let ins = running["inbounds"] as! [JSON]
+        precondition(ins.count == 1 && ins[0]["type"] as? String == "mixed")
+        let fd = openEcho(port)
+        close(fd)
+        m.disconnect()
+        for await phase in m.$phase.values where phase == .off { break }
+        precondition(m.active == nil && !m.connectAfterImport)
+        print("first run: invalid input, save only, close during check, remembered mode and automatic loopback echo OK")
     }
     static func library(_ parent:Store) async throws {
         let store = Store(root:parent.root.appendingPathComponent("library"),bin:parent.bin)

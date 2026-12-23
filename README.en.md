@@ -12,20 +12,19 @@ SingBar is an independent SwiftUI and AppKit menu bar client for macOS, powered 
 
 ## Build and try it
 
-This release ships source. The app is built and signed ad hoc on your Mac. There is no Developer ID signed or notarized download. Requires macOS 14+, recent Xcode Command Line Tools, and [Homebrew](https://brew.sh/). Tested on Apple silicon.
+Requires macOS 14+ and recent Xcode Command Line Tools. Tested on Apple silicon. This release builds locally with ad hoc signing. No Apple Developer ID signed or notarized binary is available.
 
 ```sh
-brew install sing-box
-git clone --depth 1 --branch v1.8.0 https://github.com/Mereithhh/SingBar.git
-make -C SingBar install
+git clone --depth 1 --branch v1.9.0 https://github.com/Mereithhh/SingBar.git SingBar-1.9.0 && make -C SingBar-1.9.0 setup
 ```
 
-The build copies your installed [sing-box executable](https://formulae.brew.sh/formula/sing-box) with Clash API and gVisor support. The installer opens `~/Applications/SingBar.app`. Disconnect before updating.
+If you have the [source ZIP](https://github.com/Mereithhh/SingBar/releases/tag/v1.9.0), run `make setup` in the extracted directory. Setup uses your installed [sing-box](https://formulae.brew.sh/formula/sing-box) or installs it with [Homebrew](https://brew.sh/) when missing. It opens `~/Applications/SingBar.app`. To supply your own engine, set `SINGBOX_BIN` and run `make install`. The engine must include Clash API and gVisor support. Disconnect before upgrading and use the new release's source directory. Running make in an old checkout only rebuilds that checkout.
 
-1. Try **查看示例** for an interactive demo with no network changes. Drag the timeline, inspect a connection, switch its group and undo.
-2. Open **订阅与设置** to add a public HTTPS URL, paste text or import a UTF-8 file.
-3. Pick **仅本机端口** for a local HTTP or SOCKS5 proxy on `127.0.0.1:7897`, then click **连接**. Configure the application you want to proxy.
-4. For system routing, disconnect and quit other tunnel clients first. **整机 TUN** installs an on-demand helper with administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
+![First run, with local proxy selected](docs/welcome.png)
+
+1. Paste a public HTTPS subscription URL or use **粘贴内容** or **选择文件** to import local text. You can try **体验离线示例** without a subscription.
+2. The first import defaults to **仅本机端口** for a local HTTP or SOCKS5 proxy. Point your chosen app at `127.0.0.1:7897`. For system routing, quit other tunnel clients and choose **整机 TUN**. Installing the helper requires administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
+3. Press ⌘↩ to validate and connect. Select **仅保存** to save without connecting. Closing the window during validation cancels the pending connection. Manage additional subscriptions under **订阅与设置**.
 
 ## Follow a request
 
@@ -46,7 +45,9 @@ SingBar converts supported inputs locally. Each source has separate preferences 
 - A subset of sing-box JSON outbounds and routing. SingBar supplies its own listeners, controller, system DNS and probe target.
 - Up to 2 MiB and 500 nodes per profile. HTTPS subscription URLs must be public and serve the response directly.
 
-For compatible remote Clash profiles with ordered fallback and geographic or logical rules, auto mode requests matching sing-box JSON from the same host, port and path. Both responses must pass consistency checks. This extra request does not apply to pasted profiles or local files.
+For compatible remote Clash profiles with ordered fallback and geographic or logical rules, auto mode requests matching sing-box JSON from the same host, port and path. The app compares protocols, credentials, TLS, transports, group membership and routing conditions. Mismatches fail the import or refresh. This extra request does not apply to pasted profiles or local files.
+
+Generic imports preserve supported URL test tolerances and intervals, with intervals bounded to 60 seconds through 24 hours. They use `www.gstatic.com/generate_204` and flag replacement of a custom probe URL. Generic native groups requiring interruption of existing connections are rejected.
 
 Remote proxy providers, arbitrary plugins, custom DNS, YAML aliases and disabled certificate verification are outside the generic importer's scope. Some vendor-specific fields are ignored. Check behavior before migrating. **仅节点** explicitly drops original groups, rules and DNS, bypasses private IPs and sends other traffic to the selected node.
 

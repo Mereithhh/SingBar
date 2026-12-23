@@ -152,14 +152,22 @@ class Subscription
     index = obs.map { |o| [o['tag'], o] }.to_h
     nodes.each do |n|
       ob = index.fetch(n['name'])
-      unless %w[vless shadowsocks].include?(ob['type']) && ob['detour'] == n['dialer-proxy'] &&
-             ob['server'] == n['server'] && ob['server_port'] == n['port']
-        raise SyncError, '节点或链式转发不一致'
+      # Packet encoding may only exist in the native response. Compare the
+      # actual endpoint, credentials, transport, TLS and detour together.
+      expected_node = NodeLinks.clash(n)
+      if n.key?('packet-encoding')
+        expected_node['packet_encoding'] = n['packet-encoding']
+      elsif ob['type'] == 'vless' && %w[xudp packetaddr].include?(ob['packet_encoding'])
+        expected_node['packet_encoding'] = ob['packet_encoding']
+      end
+      unless %w[vless shadowsocks].include?(ob['type']) && ob == expected_node
+        raise SyncError, '两种订阅的节点、传输或链式转发不一致'
       end
     end
-    raise SyncError, '无直连出口' unless index['DIRECT']['type'] == 'direct'
+    raise SyncError, '无直连出口' unless index['DIRECT'] == {'type'=>'direct','tag'=>'DIRECT'}
     route = raw.fetch('route')
-    check_rules(rules, route)
+    selectors = groups.select { |g| g['type']=='select' }.map { |g| g.fetch('name') }
+    check_rules(rules, route, selectors)
     # Only reuse probe results for the same URL. sing-box indexes history by tag.
     seen = {}
     shadow = []
@@ -240,21 +248,55 @@ class Subscription
     end
   end
 
-  def check_rules(rules, route)
+  # System actions can only precede user policy. A mode matcher anywhere
+  # else, or an extra condition on a matching rule, changes its meaning.
+  def policy_rules(native, selectors)
+    pending = native.dup
+    pending.shift if pending.first == {'action'=>'sniff'}
+    if [{'action'=>'hijack-dns','protocol'=>'dns'}, {'action'=>'hijack-dns','protocol'=>['dns']}].include?(pending.first)
+      pending.shift
+    end
+    seen = []
+    while (rule = pending.first) && rule.key?('clash_mode')
+      kind = rule['clash_mode']
+      target = rule['outbound']
+      expected = kind == 'direct' ? target == 'DIRECT' : kind == 'global' && selectors.include?(target)
+      unless expected && !seen.include?(kind) && rule.fetch('action','route') == 'route' &&
+             (rule.keys - %w[clash_mode outbound action]).empty?
+        raise SyncError, '路由模式规则不一致'
+      end
+      seen << kind
+      pending.shift
+    end
+    pending
+  end
+
+  def check_rules(rules, route, selectors = [])
     raise SyncError, '缺少最终分流' unless rules.last == "MATCH,#{route['final']}"
-    native = route.fetch('rules').reject { |r| r['clash_mode'] || %w[sniff hijack-dns].include?(r['action']) }
     # Adjacent entries may be compacted by the server. Check order and outbound for each.
     fields = {'SRC-PORT'=>'source_port','DST-PORT'=>'port','IP-CIDR'=>'ip_cidr',
               'DOMAIN'=>'domain','DOMAIN-SUFFIX'=>'domain_suffix','GEOSITE'=>'rule_set',
               'GEOIP'=>'rule_set', 'AND'=>'rules'}
-    pending = native.dup
+    pending = policy_rules(route.fetch('rules'),selectors)
     rules[0...-1].each do |s|
-      parts = s.delete_suffix(',no-resolve').split(',')
+      parts = s.delete_suffix(',no-resolve').split(',',-1)
       kind = parts.first
       wanted = parts.last
       r = pending.first
-      raise SyncError, '分流规则缺失' unless r && (r['action'] == 'reject' ? 'REJECT' : r['outbound']) == wanted
-      key = fields.fetch(kind)
+      raise SyncError, '分流规则缺失' unless r
+      key = fields.fetch(kind) { raise SyncError, '不支持的规则类型' }
+      matcher = if kind == 'AND'
+                  %w[type mode rules]
+                elsif kind == 'GEOIP' && r['ip_is_private'] == true
+                  ['ip_is_private']
+                else
+                  [key]
+                end
+      decision = r.reject { |field,_| matcher.include?(field) }
+      expected = wanted == 'REJECT' ? {'action'=>'reject'} : {'action'=>'route','outbound'=>wanted}
+      unless (kind == 'AND' || parts.size == 3) && {'action'=>'route'}.merge(decision) == expected
+        raise SyncError, '分流规则的条件或动作不一致'
+      end
       if kind == 'AND'
         inner = s.delete_suffix(',no-resolve').delete_prefix('AND,(').delete_suffix("),#{wanted}")
         atoms = inner.split('),(').map { |atom| atom.delete_prefix('(').delete_suffix(')').split(',') }
@@ -274,7 +316,7 @@ class Subscription
           raise SyncError, '组合规则不完整'
         end
         pending.shift
-      elsif kind == 'GEOIP' && r['ip_is_private']
+      elsif matcher == ['ip_is_private']
         raise SyncError, '私网规则不匹配' unless %w[private lan].include?(parts[1].downcase)
         pending.shift
       else

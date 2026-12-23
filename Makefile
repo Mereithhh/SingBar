@@ -1,8 +1,10 @@
-.PHONY: all install test preview bench
+.PHONY: all install setup test preview bench
 all:
 	bash tools/build.sh
 install: all
 	bash tools/install.sh
+setup:
+	bash tools/setup.sh
 test: all
 	/usr/bin/ruby --disable-gems Tests/rules.rb
 	/usr/bin/ruby --disable-gems Tests/portable.rb

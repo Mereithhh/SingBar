@@ -125,7 +125,13 @@ struct RouteRule: Identifiable {
         search = ""
         if paused { paused = false } else { reconcile() }
     }
+    @Published private(set) var showingSetup = false
+    func beginSetup() {
+        open(.settings)
+        showingSetup = true
+    }
     func open(_ page: Page) {
+        if showingSetup { showingSetup = false }
         origin = nil
         matchingOnly = false
         self.page = page

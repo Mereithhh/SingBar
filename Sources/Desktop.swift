@@ -10,6 +10,7 @@ import Combine
     init(model: Model) {
         self.model = model
         super.init()
+        if model.sources.isEmpty && model.profile == nil { dash.beginSetup() }
         subscription = model.$phase.sink { [weak self] phase in
             guard let self else { return }
             self.dash.bind(phase == .on ? self.model.controller : nil)
@@ -48,6 +49,7 @@ import Combine
     func windowDidMiniaturize(_ notification: Notification) { dash.visible = false }
     func windowDidDeminiaturize(_ notification: Notification) { dash.visible = true }
     func windowWillClose(_ notification: Notification) {
+        model.saveWithoutConnecting()
         window?.contentView = nil
         window = nil
         dash.closeWindow()

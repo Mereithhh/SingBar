@@ -54,6 +54,7 @@ struct Profile: Codable {
     let updated: TimeInterval
     var format: String?
     var nodesOnly: Bool?
+    var probeReplaced: Bool?
     var local: Bool?
     var quota: [String:Int64]?
     var refreshHours: Int?
@@ -226,12 +227,23 @@ struct Store {
                     trimmed.rangeOfCharacter(from:.controlCharacters) == nil,"请填写 1–40 字的名称，不要填写地址")
         return trimmed
     }
-    func add(_ id:String, name:String, activate:Bool = true) throws {
+    func add(_ id:String, name:String, activate:Bool = true, initial:Preferences? = nil) throws {
         _ = try profile(id)
         let prior = index
         let source = SavedSource(key:UUID(),name:try title(name),current:id)
         try require(prior?.sources.contains(where:{$0.name == source.name}) != true,"订阅名称已存在")
-        if !activate, var other = prior {
+        if let initial {
+            try require(prior == nil && activate,"订阅列表已改变，请重新添加")
+            // Publish the index only after the requested connection mode is durable.
+            let file = preferencesFile(source.key)
+            do {
+                try save(initial,file)
+                try commit(Index(selected:source,others:[]),replacing:nil)
+            } catch {
+                try? Self.fm.removeItem(at:file)
+                throw error
+            }
+        } else if !activate, var other = prior {
             other.others = (other.others ?? []) + [source]
             try commit(other,replacing:prior)
         } else {

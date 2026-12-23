@@ -12,20 +12,25 @@ SingBar 是独立开发的 macOS 原生菜单栏客户端，使用 [sing-box](ht
 
 ## 安装
 
-当前版本以源码发布，编译后使用本机临时签名。尚无 Apple Developer ID 签名及公证的安装包。需要 macOS 14 以上、近期 Xcode 命令行工具和 [Homebrew](https://brew.sh/)，已在 Apple 芯片上测试。安装内核请参阅 [Homebrew 公式](https://formulae.brew.sh/formula/sing-box)。
+需要 macOS 14 以上、近期 Xcode 命令行工具和 [Homebrew](https://brew.sh/)。已在 Apple 芯片上测试。当前发布源码，在本机编译和临时签名，尚无 Apple Developer ID 签名及公证的安装包。
 
 ```sh
-brew install sing-box
-git clone --depth 1 --branch v1.8.0 https://github.com/Mereithhh/SingBar.git
-make -C SingBar install
+git clone --depth 1 --branch v1.9.0 https://github.com/Mereithhh/SingBar.git SingBar-1.9.0 && make -C SingBar-1.9.0 setup
 ```
 
-安装到 `~/Applications/SingBar.app` 后自动打开。已有源码时，在项目目录执行 `make install` 即可。升级前先断开代理。构建脚本会复制本机带 `with_clash_api` 和 `with_gvisor` 的内核，不会启动 Homebrew 服务。
+已经下载本版 [源码 ZIP](https://github.com/Mereithhh/SingBar/releases/tag/v1.9.0)？解压后在源码目录执行 `make setup`。它优先复用已安装的 [sing-box](https://formulae.brew.sh/formula/sing-box)，找不到时才用 Homebrew 安装。编译后打开 `~/Applications/SingBar.app`，不会启动 Homebrew 服务。如需自行管理依赖，可指定 `SINGBOX_BIN` 并执行 `make install`。内核需带 `with_clash_api` 和 `with_gvisor`。
 
-1. 想先看看交互，点「实时概览 → 查看示例」。可以拖动曲线、切换示例线路、撤销，全程不需要订阅。
-2. 点「订阅与设置」，粘贴 HTTPS 地址，或用「粘贴内容」「选择文件」导入本地配置。校验通过后再启用。
-3. 选「仅本机端口」并连接，在需要的应用里设置 HTTP 或 SOCKS5 代理 `127.0.0.1:7897`。这一步不改系统路由。
-4. 需要整机接管时，先退出其他隧道客户端，断开再选「整机 TUN」。首次安装服务需管理员确认，日常连接和断开复用授权。修复、升级或卸载服务时需要再次确认。
+升级时先断开代理，再用新版本的源码安装。旧目录里的 `make install` 只编译当前检出的代码。安装程序会检查本机代理端口，备份原应用，保留订阅和偏好。
+
+### 首次使用
+
+![首次添加订阅，选择仅本机端口或整机 TUN](docs/welcome.png)
+
+1. 粘贴 HTTPS 地址，或用「粘贴内容」「选择文件」导入节点或本地配置。默认自动识别格式，名称可留空。想先了解交互可以点「体验离线示例」。
+2. 默认「仅本机端口」不会更改系统网络。在要使用代理的应用中指定 HTTP 或 SOCKS5 代理 `127.0.0.1:7897`。需要接管整机流量时，先退出其他隧道客户端，选择「整机 TUN」。首次安装服务需管理员确认，日常连接和断开复用授权。升级、修复或卸载服务需要再次确认。
+3. 点「校验并连接」或按 ⌘↩。只想保存时点「仅保存」。校验过程中也可以改为仅保存，关闭窗口会取消待执行的连接。校验失败不会连接。
+
+已有订阅时，在「订阅与设置」中管理、添加或替换。当前订阅的连接方式和路由模式会单独保存。
 
 ## 用一次下载看懂分流
 
@@ -56,7 +61,9 @@ make -C SingBar install
 
 自动识别遇到带顺序故障切换和复杂地理或组合规则的兼容 Clash 订阅时，会向同一主机、端口和路径请求配套的 sing-box JSON。两份配置校验一致后记住该模式。单独的文本和文件不会触发这个请求。
 
-通用导入使用系统 DNS，测速目标为 `www.gstatic.com/generate_204`。不支持完整 Mihomo 配置、远程提供器、YAML 锚点、任意插件、自定义 DNS 或跳过证书验证。部分厂商扩展字段不会保留。先检查分流结果再决定是否迁移。
+通用导入使用系统 DNS，测速目标为 `www.gstatic.com/generate_204`。更换自定义测速地址时会提示。自动测速组保留支持的延迟容差和检测间隔，间隔限制在 60 秒到 24 小时。双格式订阅会额外核对协议、凭据、TLS、传输和分流条件，发现不一致时拒绝本次导入或更新。
+
+不支持完整 Mihomo 配置、远程提供器、YAML 锚点、任意插件、自定义 DNS、跳过证书验证或要求切换时中断现有连接的通用原生策略。部分厂商扩展字段不会保留。先检查分流结果再决定是否迁移。
 
 遇到策略不兼容，可明确选择「仅节点」。这会舍弃原规则、分组与 DNS，改为私网直连、其余流量经「节点选择」。仍需满足节点兼容条件。转换在本机完成，不把订阅交给在线转换网站。
 

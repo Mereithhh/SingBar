@@ -77,6 +77,22 @@ Dir.mktmpdir('portable-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|
   native['inbounds'] = [{'type'=>'mixed','listen'=>'0.0.0.0','listen_port'=>8989}]
   clean,meta = verify(sub,JSON.generate(native))
   raise unless meta['format']=='sing-box' && clean['inbounds'].last['listen']=='127.0.0.1'
+  custom = yaml.sub('interval: 300','interval: 420, tolerance: 120, url: "https://example.org/custom"')
+  cfg2,meta2 = verify(sub,custom)
+  raise unless cfg2['outbounds'][1].values_at('interval','tolerance','url')==['420s',120,Portable::PROBE]
+  raise unless meta2['probeReplaced'] && meta2['groups'][1]['interval']==420
+  short, = verify(sub,yaml.sub('interval: 300','interval: 15'))
+  raise unless short['outbounds'][1]['interval']=='60s'
+  original = native['outbounds'][1]
+  native['outbounds'][1] = original.merge('tolerance'=>77,'interval'=>'5m30s')
+  result,meta2 = verify(sub,JSON.generate(native))
+  raise unless result['outbounds'][1].values_at('interval','tolerance')==['330s',77] && !meta2['probeReplaced']
+  native['outbounds'][1] = original.merge('interrupt_exist_connections'=>true)
+  reject(JSON.generate(native))
+  native['outbounds'][1] = original.merge('interval'=>'bad')
+  reject(JSON.generate(native))
+  native['outbounds'][1] = original
+  puts 'URL test timing, tolerance, changed probe disclosure and unsupported interruption OK'
   unsupported = yaml+"dns: {enable: true}\n"
   reject(unsupported)
   minimal,meta = verify(sub,unsupported,'nodes')
@@ -130,6 +146,19 @@ Dir.mktmpdir('paired-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|
   url = 'https://example.org/subscription'
   _,meta,source = verify(sub,url)
   raise unless requests==[nil,'singbox'] && meta['format']=='双格式' && source['mode']=='pair' && meta['ruleCount']==2
+  original = native['outbounds'].first
+  [{'password'=>'redaction-value'}, {'type'=>'vless'}, {'detour'=>'Choice'},
+   {'tls'=>{'enabled'=>true}}, {'transport'=>{'type'=>'ws','path'=>'/redaction-value'}}].each do |change|
+    native['outbounds'][0] = original.merge(change)
+    begin
+      sub.normalize(clash,native,{})
+      abort 'different node accepted'
+    rescue SyncError => e
+      raise if e.message.include?('redaction-value')
+    end
+  end
+  native['outbounds'][0] = original
+  puts 'paired profiles reject swapped credentials, protocol, detour, TLS and transport OK'
   requests.clear
   native['route']['final'] = 'DIRECT'
   begin

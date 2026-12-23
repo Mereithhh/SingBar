@@ -19,6 +19,7 @@ import Combine
     @Published var nodeDelays: [String:Int] = [:]
     @Published var checking = false
     @Published var syncing = false
+    @Published private(set) var connectAfterImport = false
     @Published var managingService = false
     @Published var serviceInstalled = Tunnel.installed
     @Published var serviceReady = Tunnel.available
@@ -57,7 +58,7 @@ import Combine
     init(_ store: Store, ports: (Int, Int) = (7897, 19097)) {
         self.store = store
         self.ports = ports
-        preferences = store.prefs
+        preferences = store.index == nil ? Preferences(link:.local) : store.prefs
         reload()
     }
     func setup() {
@@ -121,7 +122,7 @@ import Combine
         do {
             let previous = sources.first?.id
             try operation()
-            preferences = store.prefs
+            preferences = store.index == nil ? Preferences(link:.local) : store.prefs
             reload()
             error = nil
             notice = nil
@@ -133,12 +134,12 @@ import Combine
         } catch { self.error = explain(error) }
     }
     func setLink(_ link: Link) {
-        guard phase == .off && !managingService else { return }
+        guard phase == .off && !managingService && !(syncing && sources.isEmpty) else { return }
         preferences.link = link
         persist()
     }
     func setMode(_ routing: Routing) {
-        guard !phase.busy && !applying else { return }
+        guard !phase.busy && !applying && !(syncing && sources.isEmpty) else { return }
         apply { s in try await s.api.mode(routing) } commit: {
             self.preferences.routing = routing
         }
@@ -186,6 +187,7 @@ import Combine
         }
     }
     func persist() {
+        guard !sources.isEmpty else { return }
         do { try save(preferences, store.prefsURL) } catch { self.error = "本次选择无法保存" }
     }
     func manageService(remove: Bool = false, then completion: (() -> Void)? = nil) {
@@ -272,6 +274,9 @@ import Combine
                     let state = try await session.start()
                     guard session === active && phase == .starting else { return }
                     phase = .on
+                    if self.profile?.probeReplaced == true {
+                        self.notice = "已替换自定义测速地址，自动选线结果可能不同"
+                    }
                     displayState(state)
                     network.start { [weak self] lost in self?.pathChanged(offline:lost) }
                     check(force:false,initial:true)
@@ -322,20 +327,31 @@ import Combine
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
     }
-    func update(link:String? = nil, mode:String = "auto", adding:String? = nil) {
+    func saveWithoutConnecting() { connectAfterImport = false }
+    func update(link:String? = nil, mode:String = "auto", adding:String? = nil, connect:Bool = false) {
         guard !syncing && !joined && phase != .testing && !managingService else { return }
         let activate = canChangeSource
         guard adding == nil || activate || online else { return }
+        let initial = adding != nil && sources.isEmpty && activate ? preferences : nil
+        guard !connect || (initial != nil && link != nil) else { return }
+        connectAfterImport = connect
         syncing = true
         error = nil
         notice = nil
         Task {
-            defer { syncing = false; refreshIfNeeded() }
+            var saved = false
+            defer {
+                let start = saved && connectAfterImport && phase == .off && initial == preferences
+                connectAfterImport = false
+                syncing = false
+                if start { toggle() }
+                refreshIfNeeded()
+            }
             do {
                 let id = try await store.update(link:link,mode:mode)
                 do {
                     if let adding {
-                        try store.add(id,name:adding,activate:activate)
+                        try store.add(id,name:adding,activate:activate,initial:initial)
                         if activate { preferences = store.prefs; query = ""; filtering = false }
                     } else {
                         try store.promote(id, keeping: active?.id)
@@ -345,11 +361,13 @@ import Combine
                     throw error
                 }
                 reload()
+                saved = sources.first?.current == id && profile != nil
                 if adding != nil && !activate {
                     notice = "订阅已保存，断开后可切换"
                 } else {
                     nextAuto = .distantPast
-                    notice = pending ? "新版已校验，重连后生效" : adding != nil ? "已启用新订阅" : "订阅已更新"
+                    notice = pending ? "新版已校验，重连后生效" : adding != nil ? "已保存并选中订阅，尚未连接" : "订阅已更新"
+                    if profile?.probeReplaced == true { notice? += " · 已替换自定义测速地址" }
                 }
             } catch {
                 self.error = explain(error) + (profile == nil ? "" : "，已保留原配置")

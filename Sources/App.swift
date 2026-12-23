@@ -48,7 +48,12 @@ import Combine
     func present() {
         guard let button = item.button, !popover.isShown else { return }
         let controller = NSHostingController(rootView: Panel(model:model,openWindow:{ [weak self] in self?.openWindow() },
-            openSubscription:{ [weak self] in self?.desktop.dash.open(.settings); self?.openWindow() }))
+            openSubscription:{ [weak self] in
+                guard let self else { return }
+                if self.model.sources.isEmpty { self.desktop.dash.beginSetup() }
+                else { self.desktop.dash.open(.settings) }
+                self.openWindow()
+            }))
         popover.contentViewController = controller
         popover.contentSize = NSSize(width: 380, height: 558)
         NSApp.activate(ignoringOtherApps: true)
@@ -122,7 +127,10 @@ import Combine
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
         let appDelegate = AppDelegate()
-        if demo { appDelegate.desktop.dash.example = try ReplayDemo.make() }
+        if demo {
+            appDelegate.desktop.dash.open(.overview)
+            appDelegate.desktop.dash.example = try ReplayDemo.make()
+        }
         if let join { appDelegate.migration = try Migration(pid:join,store:.standard) }
         application.delegate = appDelegate
         withExtendedLifetime(appDelegate) { application.run() }
