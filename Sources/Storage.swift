@@ -150,6 +150,9 @@ struct Store {
         try require(stat[.type] as? FileAttributeType == .typeDirectory && stat[.ownerAccountID] as? UInt32 == getuid(),
                     "数据目录归属异常")
         try Self.fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        if Self.fm.fileExists(atPath:indexURL.path) && index == nil {
+            throw Failure("无法读取已有订阅列表，已停止启动以保护原配置。请检查数据目录中的 index.json 及其备份。")
+        }
     }
     func removeAbandonedRuns() throws {
         for dir in try Self.fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
@@ -166,6 +169,9 @@ struct Store {
     func update(link:String? = nil, mode:String = "auto") async throws -> String {
         try await Task.detached(priority: .utility) {
             let p = Process(), pipe = Pipe()
+            try require(Self.fm.isExecutableFile(atPath:"/usr/bin/ruby"),"缺少 macOS 系统 Ruby，无法转换订阅")
+            try require(Self.fm.isReadableFile(atPath:sync.path) && Self.fm.isExecutableFile(atPath:core.path),
+                        "应用缺少转换脚本或内核，请重新安装完整的 SingBar.app")
             p.executableURL = URL(fileURLWithPath: "/usr/bin/ruby")
             p.arguments = ["--disable-gems",sync.path,core.path,root.path]
             var pending: (Pipe,Data)?

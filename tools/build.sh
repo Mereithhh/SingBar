@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${SINGBAR_BUILD:-$PWD/build}"
+arch="${SINGBAR_ARCH:-$(uname -m)}"
+case "$arch" in arm64|x86_64) ;; *) echo "Unknown architecture" >&2; exit 1 ;; esac
 app="$out/SingBar.app"
 core="${SINGBOX_BIN:-$(command -v sing-box || true)}"
 test -x "$core" || { echo "Install sing-box first (brew install sing-box)" >&2; exit 1; }
@@ -16,10 +18,10 @@ if [[ -r "$license" ]]; then cp "$license" "$app/Contents/Resources/sing-box-LIC
 if [[ ! -x "$app/Contents/Helpers/sing-box" ]] || ! cmp -s "$core" "$app/Contents/Helpers/sing-box"; then
   /bin/cp -cL "$core" "$app/Contents/Helpers/sing-box" || /bin/cp -L "$core" "$app/Contents/Helpers/sing-box"
 fi
-clang -mmacosx-version-min=14 -Wall -Wextra -Werror -Os Sources/watch.c -o "$app/Contents/Helpers/SingWatch"
-clang -mmacosx-version-min=14 -Wall -Wextra -Werror -Os -c Helper/launch.c -o "$out/launch.o"
-xcrun swiftc -swift-version 5 -O -whole-module-optimization -target "$(uname -m)-apple-macos14.0" -parse-as-library -import-objc-header Helper/launch.h Helper/{Daemon,Gate}.swift "$out/launch.o" -o "$app/Contents/Helpers/SingTunnel"
-xcrun swiftc -swift-version 5 -O -whole-module-optimization -target "$(uname -m)-apple-macos14.0" -parse-as-library Helper/Gate.swift Sources/*.swift -o "$app/Contents/MacOS/SingBar"
+clang -arch "$arch" -mmacosx-version-min=14 -Wall -Wextra -Werror -Os Sources/watch.c -o "$app/Contents/Helpers/SingWatch"
+clang -arch "$arch" -mmacosx-version-min=14 -Wall -Wextra -Werror -Os -c Helper/launch.c -o "$out/launch.o"
+xcrun swiftc -swift-version 5 -O -whole-module-optimization -target "$arch-apple-macos14.0" -parse-as-library -import-objc-header Helper/launch.h Helper/{Daemon,Gate}.swift "$out/launch.o" -o "$app/Contents/Helpers/SingTunnel"
+xcrun swiftc -swift-version 5 -O -whole-module-optimization -target "$arch-apple-macos14.0" -parse-as-library Helper/Gate.swift Sources/*.swift -o "$app/Contents/MacOS/SingBar"
 if [[ -f tools/Icon.swift ]]; then
   xcrun swift tools/Icon.swift "$out"
   iconutil --convert icns -o "$app/Contents/Resources/SingBar.icns" "$out/SingBar.iconset"

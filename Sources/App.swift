@@ -111,13 +111,29 @@ import Combine
                 } else { try await Diagnostics.run(cmd, store: .standard) }
                 return
             }
-            try Store.standard.prepare()
-            try launch()
+            do {
+                try Store.standard.prepare()
+                try launch()
+            } catch {
+                // Finder launches have no terminal for startup diagnostics.
+                let application = NSApplication.shared
+                application.setActivationPolicy(.accessory)
+                application.activate(ignoringOtherApps:true)
+                let alert = NSAlert()
+                alert.messageText = "无法启动 SingBar"
+                alert.informativeText = (error as? Failure)?.message ?? "无法访问应用数据目录，请检查当前账户的文件权限。"
+                alert.runModal()
+                exit(1)
+            }
         } catch { print(explain(error)); exit(1) }
     }
     static func appLock(_ name:String = "app.lock") throws -> Int32 {
         let lock = open(Store.standard.root.appendingPathComponent(name).path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Failure("SingBar 已打开，请在菜单栏更新订阅") }
+        guard lock >= 0 else { throw Failure("无法写入应用数据目录，请检查当前账户的文件权限。") }
+        guard flock(lock, LOCK_EX | LOCK_NB) == 0 else {
+            close(lock)
+            throw Failure("已有 SingBar 正在运行。请点菜单栏图标打开窗口，升级时请先退出旧版。")
+        }
         return lock
     }
     @MainActor static func launch(join:pid_t? = nil,demo:Bool = false) throws {

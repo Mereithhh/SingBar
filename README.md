@@ -1,26 +1,26 @@
 # SingBar
 
-**谁在下载，走了哪条线路，切换后真的生效了吗？** 在 Mac 上点开实时曲线，就能顺着一条连接查下去。
+**谁在占带宽？这条下载走了哪个节点？** 在 Mac 上点开实时曲线，看应用、命中规则和实际出口。切换线路后，用下一条连接验证结果。
 
-[English](README.en.md) · [安装](#安装) · [下载源码](https://github.com/Mereithhh/SingBar/releases/latest) · [订阅兼容性](#订阅兼容性) · [实测数据](docs/measurements.md) · [参与讨论](https://github.com/Mereithhh/SingBar/discussions/1)
+[![下载 Mac 版 DMG](docs/download.svg)](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg)
 
-[![macOS 构建及回环测试](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml/badge.svg?branch=main)](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml)
+[直接下载](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg) · macOS 14+ · Apple 芯片和 Intel 通用 · 内置内核 · [首次打开说明（未公证）](#安装)
 
-![SingBar 实时概览。上下行、出口占比和下载最快的五条连接同时显示。示例数据。](docs/overview.png)
+[English](README.en.md) · [15 秒高清演示](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [订阅兼容性](#订阅兼容性) · [实测数据](docs/measurements.md) · [讨论](https://github.com/Mereithhh/SingBar/discussions/1)
 
-SingBar 是独立开发的 macOS 原生菜单栏客户端，使用 [sing-box](https://github.com/SagerNet/sing-box) 转发流量。界面为简体中文，使用 SwiftUI 和 AppKit。你需要自己的订阅或节点。图中均为模拟数据。
+![拖动流量峰值、查看分流、切换并验证出口。15 秒离线示例。](docs/demo.gif)
+
+SingBar 是用 SwiftUI 和 AppKit 开发的开源菜单栏客户端，使用 [sing-box](https://github.com/SagerNet/sing-box) 转发流量。连接后自动显示实时上下行，拖动曲线才进入回放。演示使用模拟数据。实际联网需自备订阅或节点。
 
 ## 安装
 
-需要 macOS 14 以上、近期 Xcode 命令行工具和 [Homebrew](https://brew.sh/)。已在 Apple 芯片上测试。当前发布源码，在本机编译和临时签名，尚无 Apple Developer ID 签名及公证的安装包。
+1. 打开 [SingBar-macOS.dmg](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg)，将 SingBar 拖入「应用程序」，推出磁盘映像。无需终端、Homebrew 或 Xcode。
+2. 从「应用程序」打开 SingBar。**本版使用临时签名，尚无 Apple Developer ID 签名或公证。** 如果仅提示无法验证开发者或无法检查恶意软件，确认来源可信后，可按 [Apple 说明](https://support.apple.com/zh-cn/102445) 前往「系统设置 → 隐私与安全性」查看「仍要打开」。如提示已损坏或包含恶意软件，请停止。
+3. 可以先点「体验离线示例」，不用订阅，也不会更改网络。要实际使用，请按下方步骤添加自己的订阅。
 
-```sh
-git clone --depth 1 --branch v1.9.0 https://github.com/Mereithhh/SingBar.git SingBar-1.9.0 && make -C SingBar-1.9.0 setup
-```
+[发布记录、SHA-256 校验值及源码](https://github.com/Mereithhh/SingBar/releases/latest) · [自行编译](#开发)
 
-已经下载本版 [源码 ZIP](https://github.com/Mereithhh/SingBar/releases/tag/v1.9.0)？解压后在源码目录执行 `make setup`。它优先复用已安装的 [sing-box](https://formulae.brew.sh/formula/sing-box)，找不到时才用 Homebrew 安装。编译后打开 `~/Applications/SingBar.app`，不会启动 Homebrew 服务。如需自行管理依赖，可指定 `SINGBOX_BIN` 并执行 `make install`。内核需带 `with_clash_api` 和 `with_gvisor`。
-
-升级时先断开代理，再用新版本的源码安装。旧目录里的 `make install` 只编译当前检出的代码。安装程序会检查本机代理端口，备份原应用，保留订阅和偏好。
+升级前先断开并退出旧版，再替换原位置的 App。源码安装通常在 `~/Applications`，请避免保留两个副本。订阅保存在应用之外。使用整机服务时，可在「订阅与设置」中检查和更新服务。
 
 ### 首次使用
 
@@ -33,6 +33,8 @@ git clone --depth 1 --branch v1.9.0 https://github.com/Mereithhh/SingBar.git Sin
 已有订阅时，在「订阅与设置」中管理、添加或替换。当前订阅的连接方式和路由模式会单独保存。
 
 ## 用一次下载看懂分流
+
+![实时速率和下载最快的五条连接，示例数据](docs/overview.png)
 
 - **正在下载时**，打开「连接与分流」就能看到每条连接的实时上下行，默认按下载速率从高到低排列。点「累计」看总量。短横线表示还算不出速率，`0 B/s` 表示本次采样没有传输。
 - **想知道为什么走这条线路**，点一行看应用、命中规则和实际出口。可直接定位规则，也能筛选直连或代理。直连按配置类型识别，支持自定义名称。点「识别应用」可以补查当前用户的活跃连接。
@@ -75,6 +77,10 @@ git clone --depth 1 --branch v1.9.0 https://github.com/Mereithhh/SingBar.git Sin
 
 ## 开发
 
+[![macOS 构建及回环测试](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml/badge.svg?branch=main)](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml)
+
+自行编译需要近期 Xcode 命令行工具。解压[客户端源码](https://github.com/Mereithhh/SingBar/releases/latest)，在源码目录执行 `make setup`。它优先复用已安装的内核，找不到时用 Homebrew 安装，编译后打开 `~/Applications/SingBar.app`。也可指定 `SINGBOX_BIN` 执行 `make install`。内核需带 Clash API 与 gVisor 支持。[构建通用 DMG 和内核源码包](tools/dist/README.md)。
+
 ```sh
 make test       # 编译，校验订阅，在回环地址上验证 TCP、UDP、实时下载和回退
 make preview    # 用内置示例渲染界面到 build/tests
@@ -87,4 +93,4 @@ make bench      # 在合成连接上测量解析、汇总、搜索与选中耗�
 
 Copyright © 2026 Mereithhh and SingBar contributors. SingBar 以 [GNU GPL 第 3 版或任意后续版本](LICENSE)（`GPL-3.0-or-later`）发布，不提供担保。
 
-SingBar 与 SagerNet 无隶属或官方合作关系。第三方内核由用户在本机独立安装，适用其[上游许可证及名称条款](https://github.com/SagerNet/sing-box/blob/testing/LICENSE)。
+SingBar 与 SagerNet 无隶属或官方合作关系。DMG 包含未修改的 sing-box 1.14.9 独立可执行文件，适用其[上游许可证及名称条款](https://github.com/SagerNet/sing-box/blob/v1.14.9/LICENSE)。内核及依赖源码见同版发布页的 `SingBar-core-source.zip`。

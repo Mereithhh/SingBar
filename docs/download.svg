@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="254" height="54" viewBox="0 0 254 54" role="img" aria-label="下载 Mac 版 · DMG">
+  <rect x=".5" y=".5" width="253" height="53" rx="13" fill="#046657" stroke="#3cae95"/>
+  <path d="M30 16v15m-6-6 6 6 6-6m-15 7v5h18v-5" stroke="white" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2.3"/>
+  <g font-family="system-ui, PingFang SC, sans-serif" font-weight="600">
+    <text x="55" y="34" fill="white" font-size="19">下载 Mac 版</text>
+    <path stroke="#6ab1a6" d="M176 16v22"/>
+    <text x="191" y="33" fill="#c6ffee" font-size="16">DMG</text>
+  </g>
+</svg>

@@ -1,24 +1,23 @@
 # SingBar
 
-**Which app is downloading, which route did it take, and did the switch work?** Follow a spike on your Mac from the live chart to a connection, then verify the next request.
+**Which app is downloading? Where did the request go?** Follow a spike on the live chart to the matching rule and exit. After switching routes, check what the next connection actually used.
 
-[简体中文](README.md) · [Latest source release](https://github.com/Mereithhh/SingBar/releases/latest) · [Measurements](docs/measurements.md) · [Discussion](https://github.com/Mereithhh/SingBar/discussions/1) · [Issues](https://github.com/Mereithhh/SingBar/issues)
+## [↓ Download SingBar for Mac · Universal DMG](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg)
 
-[![macOS build and loopback tests](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml/badge.svg?branch=main)](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml)
+macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First launch and signing](#install) · [简体中文](README.md)
 
-![Live chart, per-exit totals and active downloads with synthetic data](docs/overview.png)
+[15-second demo](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [Release files and SHA-256](https://github.com/Mereithhh/SingBar/releases/latest) · [Measurements](docs/measurements.md) · [Discussion](https://github.com/Mereithhh/SingBar/discussions/1)
 
-SingBar is an independent SwiftUI and AppKit menu bar client for macOS, powered by [sing-box](https://github.com/SagerNet/sing-box). The interface is in Simplified Chinese. Bring your own subscription or nodes. All screenshots use synthetic traffic.
+![Inspect a spike, switch routes and verify a new connection using synthetic data](docs/demo.gif)
 
-## Build and try it
+SingBar is an independent SwiftUI and AppKit menu bar client powered by [sing-box](https://github.com/SagerNet/sing-box). Live monitoring starts automatically. Drag the chart to inspect the past. Bring your own subscription or try the built-in offline demo.
 
-Requires macOS 14+ and recent Xcode Command Line Tools. Tested on Apple silicon. This release builds locally with ad hoc signing. No Apple Developer ID signed or notarized binary is available.
+## Install
 
-```sh
-git clone --depth 1 --branch v1.9.0 https://github.com/Mereithhh/SingBar.git SingBar-1.9.0 && make -C SingBar-1.9.0 setup
-```
+1. Open [SingBar-macOS.dmg](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg), drag SingBar to Applications and eject the disk image. The engine is included. No Homebrew, compiler or terminal required.
+2. Open SingBar from Applications. **This build is ad hoc signed. It lacks Apple Developer ID signing and notarization.** If macOS cannot verify the developer or check the app for malware, review [Apple’s guidance](https://support.apple.com/en-us/102445). Only consider Open Anyway in Privacy & Security if you trust the download. Stop if macOS reports damage or malware.
 
-If you have the [source ZIP](https://github.com/Mereithhh/SingBar/releases/tag/v1.9.0), run `make setup` in the extracted directory. Setup uses your installed [sing-box](https://formulae.brew.sh/formula/sing-box) or installs it with [Homebrew](https://brew.sh/) when missing. It opens `~/Applications/SingBar.app`. To supply your own engine, set `SINGBOX_BIN` and run `make install`. The engine must include Clash API and gVisor support. Disconnect before upgrading and use the new release's source directory. Running make in an old checkout only rebuilds that checkout.
+To upgrade, disconnect and quit the old version, then replace the app in its original location. Source builds normally live in `~/Applications`. Profiles are stored separately. Check the installed TUN service for updates in Settings.
 
 ![First run, with local proxy selected](docs/welcome.png)
 
@@ -55,6 +54,8 @@ Credentials are stored in plaintext in a user-private directory. See [security n
 
 ## Contribute
 
+With recent Xcode Command Line Tools, run `make setup` in the client source directory. It uses your existing engine or installs it via Homebrew, then opens `~/Applications/SingBar.app`. Alternatively set `SINGBOX_BIN` and run `make install` with a build that includes Clash API and gVisor support. See [distribution builds](tools/dist/README.md).
+
 `make test` runs local conversion, loopback relay and live chart tests with Python 3. No subscription or elevation is required. Keep ports 17897 and 19098 free. Use `make preview` for synthetic screenshots and `make bench` for the UI data pipeline benchmark.
 
-Copyright © 2026 Mereithhh and SingBar contributors. [GNU GPL version 3 or later](LICENSE), without warranty. SingBar is independent of SagerNet. The separately installed engine has its own [license and naming terms](https://github.com/SagerNet/sing-box/blob/testing/LICENSE).
+Copyright © 2026 Mereithhh and SingBar contributors. [GNU GPL version 3 or later](LICENSE), without warranty. SingBar is independent of SagerNet. The DMG includes an unmodified standalone sing-box 1.14.9 executable under its [own license and naming terms](https://github.com/SagerNet/sing-box/blob/v1.14.9/LICENSE). The matching core and module sources are in `SingBar-core-source.zip` on the release page.
