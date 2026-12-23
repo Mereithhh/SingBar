@@ -12,6 +12,7 @@ test: all
 	python3 -B Tests/installer.py
 	python3 -B Tests/datagrams.py
 	python3 -B Tests/monitor.py
+	python3 -B Tests/tailnet.py
 	bash Tests/replay.sh
 preview: all
 	bash Tests/preview.sh

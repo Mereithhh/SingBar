@@ -33,6 +33,7 @@ for flag in "$@"; do
     esac
 done
 files=()
+if [[ -f "$root/Helper/SplitDNS.swift" ]]; then files+=("$root/Helper/SplitDNS.swift"); fi
 if [[ ! -f "$root/Sources/LiveSample.swift" ]]; then flags+=(-D LEGACY_LIVE); fi
 for f in "$root"/Sources/*.swift; do
     [[ "$f" == */App.swift || "$f" == */Migration.swift ]] || files+=("$f")

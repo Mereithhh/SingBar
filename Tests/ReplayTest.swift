@@ -11,6 +11,7 @@ import Darwin
         try store.prepare()
         try temporaryBrowser(store.root)
         coreSnapshots()
+        TailnetExample.checkAnswers()
         try snapshots()
         try incrementalSnapshots()
         try lookup()

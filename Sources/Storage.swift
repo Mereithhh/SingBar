@@ -447,6 +447,7 @@ struct Store {
         inputs[1]["listen_port"] = port
         if settings.link != .tun { inputs.removeFirst() }
         config["inbounds"] = inputs
+        if settings.link == .local { TailnetNames.prepare(&config) }
         let token = UUID().uuidString + UUID().uuidString
         config["experimental"] = ["clash_api": ["external_controller": "127.0.0.1:\(apiPort)",
             "secret": token, "default_mode": settings.routing.rawValue]]

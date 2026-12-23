@@ -34,7 +34,7 @@ esac
     }
 }
 ''')
-    sp.run(['swiftc','-parse-as-library','Sources/Storage.swift','Sources/Tunnel.swift','Helper/Gate.swift',code,'-o',base/'gen'],check=True)
+    sp.run(['swiftc','-parse-as-library','Sources/Storage.swift','Sources/Tunnel.swift','Helper/Gate.swift','Helper/SplitDNS.swift',code,'-o',base/'gen'],check=True)
     # The generated command wraps the install script in a second shell.
     # Substitute paths in that script before quoting the outer command.
     args = shlex.split(sp.check_output([base/'gen',base],text=True))

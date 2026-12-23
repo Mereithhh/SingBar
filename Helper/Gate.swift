@@ -79,7 +79,7 @@ struct TunnelMessage: Codable {
             try check(s.utf8.count < 4096 && !s.contains("\0"))
         } else { try check(value is NSNumber) }
     }
-    func validated(system:Bool = false) throws -> Data {
+    func validated(system:Bool = false,prepareForRun:Bool = false) throws -> Data {
         try Self.check(config.count < 2_097_152 && rules.count <= 32)
         guard let raw = try JSONSerialization.jsonObject(with:config) as? Object,
               let exp = raw["experimental"] as? Object, let api = exp["clash_api"] as? Object,
@@ -126,11 +126,12 @@ struct TunnelMessage: Codable {
             listeners.append(["type":"tun","tag":"tun-in","stack":"gvisor","address":["172.19.0.1/30"],"auto_route":true,"strict_route":false])
         }
         listeners.append(["type":"mixed","tag":"mixed-in","listen":"127.0.0.1","listen_port":7897])
-        let clean: Object = [
+        var clean: Object = [
             "log":["level":"error"], "route":route, "dns":dns, "outbounds":obs,
             "inbounds":listeners,
             "experimental":["clash_api":["external_controller":"127.0.0.1:19097","secret":token,"default_mode":mode]]
         ]
+        if prepareForRun { TailnetNames.prepare(&clean) }
         return try JSONSerialization.data(withJSONObject:clean)
     }
 }

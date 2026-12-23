@@ -11,6 +11,7 @@ git archive v1.11.0 Sources Helper | tar -x -C "$dir/old"
 compile() {
     local root="$1" name="$2" f
     local files=()
+    if [[ -f "$root/Helper/SplitDNS.swift" ]]; then files+=("$root/Helper/SplitDNS.swift"); fi
     for f in "$root"/Sources/*.swift; do
         [[ "$f" == */App.swift || "$f" == */Migration.swift ]] || files+=("$f")
     done

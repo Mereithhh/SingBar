@@ -17,9 +17,11 @@ enum Tunnel {
     static var currentEngine: Bool {
         FileManager.default.isExecutableFile(atPath:directory + "/SingBarCore")
     }
-    static var supportsSystemProxy: Bool {
+    static var supportsSystemProxy:Bool { supports("proxy-v1") }
+    static var supportsLiveNames:Bool { supports("names-v1") }
+    private static func supports(_ capability:String) -> Bool {
         guard installedRevision == revision,
-              let attr = try? FileManager.default.attributesOfItem(atPath:directory + "/proxy-v1"),
+              let attr = try? FileManager.default.attributesOfItem(atPath:directory + "/" + capability),
               attr[.ownerAccountID] as? Int == 0, attr[.type] as? FileAttributeType == .typeRegular else { return false }
         return true
     }
@@ -84,6 +86,7 @@ enum Tunnel {
             let b64 = try job(uid:uid).base64EncodedString()
             lines += ["printf %s '\(uid)-\(revision)' > \"$stage/new/owner\"",
                       #": > "$stage/new/proxy-v1""#,
+                      #": > "$stage/new/names-v1""#,
                       "printf %s '\(b64)' | /usr/bin/base64 -D > \"$stage/job.plist\"",
                       #"/usr/bin/plutil -lint "$stage/job.plist" >/dev/null"#,
                       #"if /bin/launchctl print "system/$label" >/dev/null 2>&1; then /bin/launchctl bootout "system/$label"; wasLoaded=1; fi"#,
@@ -134,6 +137,10 @@ enum Tunnel {
     static func checkedPacket(directory: URL, short: Bool, system:Bool = false) throws -> Data {
         try require(available,"请在设置中安装或修复整机服务")
         try require(!system || supportsSystemProxy,"请先在「订阅与设置」中升级整机服务，才能使用系统代理")
+        if !supportsSystemProxy, let dns = try parse(directory.appendingPathComponent("config.json"))["dns"] as? JSON,
+           let servers = dns["servers"] as? [JSON], servers.contains(where:{ $0["type"] as? String == "hosts" }) {
+            throw Failure("此版本的整机服务不支持内网短名。请在「订阅与设置」中升级服务，或使用仅本机端口。")
+        }
         if installedRevision == "1", let obs = try parse(directory.appendingPathComponent("config.json"))["outbounds"] as? [JSON] {
             for ob in obs {
                 let known = ["selector","urltest","direct","vless","shadowsocks"].contains(ob["type"] as? String ?? "")

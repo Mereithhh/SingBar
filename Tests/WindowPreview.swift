@@ -25,6 +25,25 @@ import AppKit
             }
             m.serviceReady = true; m.serviceInstalled = true; m.proxySupported = true
         }
+        if !CommandLine.arguments.contains("--lifecycle") {
+            TailnetExample.checkAnswers()
+            for dark in [false,true] {
+                let state = TailnetBrowser.State()
+                state.results = ["build":.success("100.70.0.38"),"git":.success("100.70.0.4"),
+                                 "database":.success("100.70.0.3")]
+                let view = TailnetBrowser(names:TailnetExample.names(),api:Controller(port:0,token:""),
+                    guidance:"规则模式下，交给代理的短名会通过内网 DNS 解析，设备更换 IP 后无需改订阅。",state:state)
+                let panel = NSHostingView(rootView:view)
+                panel.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
+                panel.frame = NSRect(origin:.zero,size:panel.fittingSize)
+                panel.layoutSubtreeIfNeeded()
+                precondition(panel.bounds.width <= 690 && panel.bounds.height < 590)
+                let bitmap = panel.bitmapImageRepForCachingDisplay(in:panel.bounds)!
+                panel.cacheDisplay(in:panel.bounds,to:bitmap)
+                try bitmap.representation(using:.png,properties:[:])!.write(
+                    to:dst.appendingPathComponent(dark ? "tailnet-dark.png" : "tailnet.png"))
+            }
+        }
         let dash = Dashboard()
         let groups = ["节点选择","工作网络","开发工具","家庭网络","备用线路","自动优选","流媒体","搜索服务"]
         let exits = ["新加坡 01","直连","日本 02","香港 01"]

@@ -13,7 +13,7 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 - Inspect the matching rule and actual exit. Switch nodes without forcing existing downloads to reconnect. Check the next matching connection or close just one old connection.
 - Try a subscription in an isolated Chrome window before enabling system-wide routing.
 
-**The live overview used 67% less CPU time than 1.18** while still refreshing once a second. With 512 idle loopback connections, the app and core together went from 9.20 to 3.02 ms of CPU time per second and used about 57 MiB of memory. Hiding the window stops UI sampling. [See the four runs](docs/measurements.md)
+**The 1.19 live overview used 67% less CPU time than 1.18** while still refreshing once a second. With 512 idle loopback connections, the app and core together went from 9.20 to 3.02 ms of CPU time per second and used about 57 MiB of memory. Hiding the window stops UI sampling. [See the four runs](docs/measurements.md)
 
 ![Inspect a spike, switch routes and verify a new connection using synthetic data](docs/demo.gif)
 
@@ -72,7 +72,11 @@ This starts a separate Incognito instance with a temporary profile and a web pro
 
 To switch modes, disconnect and choose **系统代理** in **订阅与设置**. This temporary HTTP and HTTPS proxy is removed on disconnect. Existing proxy or automatic configuration settings block activation. Apps that ignore the system proxy need separate configuration or TUN.
 
-For private names, route the private subnet and DNS through an exit with access to your tailnet. In TUN mode, explicit DNS suffix rules using UDP to `100.100.100.100` through an outbound add a temporary macOS resolver and search suffix. This lets macOS expand names like `build-2`. Upgrade an older helper in settings first. Paired subscriptions can include a matching short-name table for proxy clients. The provider must refresh that table when devices change. Nodes-only imports drop DNS and routing policy.
+**Private devices.** Open **订阅与设置 → 内网设备** to check for a temporary macOS search suffix in TUN mode. **查看设备** lets you search by short name or IP, copy a full name and check its DNS answer through the active core in rule mode. An orange address differs from the subscription. A DNS answer may be cached and does not prove reachability.
+
+![Private device lookup with sample data](docs/tailnet.png)
+
+A compatible paired subscription must specify one MagicDNS suffix, UDP to `100.100.100.100` via the exit and matching private subnet and domain routes. For validated aliases, 1.20 resolves short names sent to the proxy before routing. After cache expiry, new connections can follow IPv4 changes within the declared subnet. New or renamed devices still require a subscription update. Direct DNS queries for bare labels still read the static table. TUN can temporarily register the suffix with macOS. In system proxy or TUN mode upgrade the helper once for live aliases. Nodes-only imports discard DNS and routing policy.
 
 For system routing, quit other tunnel clients, choose **改用整机 TUN…** and confirm. The local listener stays up during first-time authorization. Switching interrupts existing connections. If the tunnel fails to start, SingBar tries once to restore local mode. It only saves the new mode after a successful switch.
 

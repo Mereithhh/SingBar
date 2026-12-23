@@ -55,7 +55,7 @@ import SystemConfiguration
         let header = try receive(4,peer).reduce(0) { $0 * 256 + Int($1) }
         let (count,system) = try TunnelMessage.decodeLength(header)
         let message = try JSONDecoder().decode(TunnelMessage.self,from:receive(count,peer))
-        let config = try message.validated(system:system)
+        let config = try message.validated(system:system,prepareForRun:true)
         try config.write(to:dir.appendingPathComponent("config.json"),options:.withoutOverwriting)
         for (name,data) in message.rules {
             try data.write(to:dir.appendingPathComponent(name),options:.withoutOverwriting)

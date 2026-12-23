@@ -92,7 +92,7 @@ def windows():
         tool = folder/'window-test'
         files = [p for p in sorted((f.root/'Sources').glob('*.swift')) if p.name not in ('App.swift','Migration.swift')]
         sp.run(['xcrun','swiftc','-swift-version','5','-whole-module-optimization','-parse-as-library',
-                f.root/'Helper/Gate.swift',*files,f.root/'Tests/BrowserWindowTest.swift','-o',tool],check=True)
+                f.root/'Helper/Gate.swift',f.root/'Helper/SplitDNS.swift',*files,f.root/'Tests/BrowserWindowTest.swift','-o',tool],check=True)
         for name in ['--launched','--immediate']:
             with socket.socket() as reserved:
                 reserved.bind((f.host,0))

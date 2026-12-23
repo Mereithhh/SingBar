@@ -156,7 +156,7 @@
       </details>
       <details>
         <summary>能直接用主机名连接内网设备吗？</summary>
-        <p>可以，前提是出口能访问对应的 Tailscale 网络，订阅也配置了内网地址分流和 MagicDNS 后缀规则。整机 TUN 连接时会让 macOS 补全这个后缀，断开后自动撤销。仅导入节点会丢失这部分规则。</p>
+        <p>可以。使用能访问 Tailscale 内网的出口和配套订阅，在「订阅与设置 → 内网设备」查看短名、查询地址、复制完整域名。兼容订阅中的设备换了 IP 后，规则模式下的新代理连接可跟随 DNS 更新。终端 SSH 通常需要整机 TUN。<a href="https://github.com/Mereithhh/SingBar#通过出口访问内网设备">查看条件和示例</a></p>
       </details>
       <details>
         <summary>每次登录 Mac 后能自动连接吗？</summary>

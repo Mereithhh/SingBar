@@ -12,6 +12,7 @@ final class ImportPreview {
     }
     let request:Request
     let profile:Profile
+    let names:TailnetNames?
     let id:String
     private let staging:Store
 
@@ -23,6 +24,7 @@ final class ImportPreview {
             let id = try await scratch.update(link:request.link,mode:request.mode)
             try Task.checkCancellation()
             self.profile = try scratch.profile(id)
+            names = profile.format == "双格式" ? scratch.tailnetNames(id) : nil
             self.id = id
             self.staging = scratch
         } catch {
