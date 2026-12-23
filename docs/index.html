@@ -132,7 +132,7 @@
           <p>本版使用临时签名，尚无 Apple 公证。如果系统无法验证开发者，请先看<a href="#trust">首次打开说明</a>。打开后可先体验离线示例。</p>
         </li>
         <li><h3>粘贴自己的订阅</h3>
-          <p>点「校验并连接」，也可以先点「预览导入」。本机模式下可<a href="local.png">打开临时 Chrome</a> 试用。地址和凭据以明文保存在当前账户的数据目录。</p>
+          <p>先预览配置，保存并连接后点<a href="connectivity.png">「实测联网」</a>查看实际出口。本机模式下可<a href="local.png">打开临时 Chrome</a>。地址和凭据以明文保存在当前账户的数据目录。</p>
         </li>
       </ol>
       <details id="mac-app-store">
@@ -142,6 +142,11 @@
       <details id="trust">
         <summary>首次打开时，macOS 提示无法验证怎么办？</summary>
         <p>这个版本没有 Apple Developer ID 签名或公证。如果仅提示无法验证开发者或无法检查恶意软件，请确认下载来源可信，再按照 <a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a>，在「系统设置 → 隐私与安全性」中查看「仍要打开」。遇到已损坏或恶意软件警告，请停止。</p>
+      </details>
+      <details>
+        <summary>显示已连接，怎么确认节点能用？</summary>
+        <p>在<a href="connectivity-menu.png">菜单栏</a>或<a href="connectivity.png">实时概览</a>点「实测联网」。SingBar 通过本机代理访问 www.gstatic.com，核对 HTTPS 返回码。捕获到对应连接时，会显示出口和命中规则。</p>
+        <p>如果这次走了直连，点「单测主节点」。也可以在<a href="policies.png">策略组</a>点「单测所选」，只测当前节点。节点测速记录响应时间，无法确认网页状态码，也可能影响自动选线。</p>
       </details>
       <details>
         <summary>本机代理就绪，为什么浏览器还没走代理？</summary>

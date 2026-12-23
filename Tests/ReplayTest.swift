@@ -30,6 +30,7 @@ import Darwin
         try await subscription(store,port:args[3])
         try await switchSources(store,port:args[3])
         try await library(store)
+        try await website(store,exitPort:Int(args[4])!)
         try await realCore(store,port:args[3])
     }
     static func temporaryBrowser(_ folder:URL) throws {

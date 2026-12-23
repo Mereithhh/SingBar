@@ -66,7 +66,7 @@ struct ImportSummary:View {
             HStack {
                 Text(replacing ? "替换前预览" : "导入预览").font(.system(size:22,weight:.semibold))
                 Spacer()
-                Label("校验通过",systemImage:"checkmark.circle.fill").foregroundStyle(Palette.green)
+                Label("配置有效 · 未测试联网",systemImage:"checkmark.circle.fill").foregroundStyle(Palette.green)
             }
             HStack(spacing:0) {
                 count("节点",profile.nodeCount,previous?.nodeCount)

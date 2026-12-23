@@ -91,6 +91,7 @@ import Network
         }
     }
     func pathChanged(offline lost: Bool) {
+        clearConnectivity()
         guard online && !joined else { return }
         offline = lost
         checkTimer?.invalidate()
@@ -141,7 +142,14 @@ import Network
                 let results = report.success
                 if !force { displayState(report.state,report:report) }
                 if force && !automatic {
-                    notice = results.isEmpty ? "没有收到探测响应，已保留原选择" : "线路检查完成 · \(results.count) 条路径可用"
+                    let noResponse = "没有节点响应测速，已保留原选择"
+                    if results.isEmpty {
+                        notice = nil
+                        if error == nil { error = noResponse }
+                    } else {
+                        if error == noResponse { error = nil }
+                        notice = "测速收到 \(results.count) 个响应。可点「实测联网」检查当前出口。"
+                    }
                 }
                 unavailable = results.isEmpty && !profile.groups.allSatisfy(\.adjustable)
                 // A forced check can change native URL-test winners.

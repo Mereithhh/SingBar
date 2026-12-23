@@ -10,12 +10,15 @@ import Combine
     let ports: (Int, Int)
     @Published var query = ""
     @Published var filtering = false
-    @Published var phase = Phase.off
+    @Published var phase = Phase.off { didSet { if oldValue != phase { clearConnectivity() } } }
     @Published var profile: Profile?
     @Published var sources: [SavedSource] = []
-    @Published var preferences: Preferences
+    @Published var preferences: Preferences { didSet { if oldValue.routing != preferences.routing { clearConnectivity() } } }
     @Published private(set) var startup = Startup()
-    @Published var current: [String: String] = [:]
+    @Published var current: [String: String] = [:] { didSet { if oldValue != current { clearConnectivity() } } }
+    @Published var connectivity:Connectivity?
+    @Published var connectivityTask:Task<Void,Never>?
+    var testingGroup:String?
     @Published var latencies: [String: Int] = [:]
     @Published var nodeDelays: [String:Int] = [:]
     @Published var checking = false
@@ -232,6 +235,7 @@ import Combine
         }
     }
     private func apply(_ change: @escaping (Session) async throws -> Void, commit: @escaping () -> Void) {
+        clearConnectivity()
         applying = true
         inspection += 1
         error = nil

@@ -67,6 +67,9 @@ struct Panel: View {
             Divider().padding(.horizontal, 16)
             if model.profile != nil {
                 sectionBar
+                if model.connectivity != nil || model.connectivityTask != nil {
+                    ConnectivityResult(model:model,compact:true).padding(.horizontal,14).padding(.bottom,6)
+                }
                 if filtered.isEmpty {
                     Spacer()
                     Text("未找到匹配的组或节点").foregroundStyle(.secondary)
@@ -165,10 +168,14 @@ struct Panel: View {
                 Text(String(model.profile?.groups.count ?? 0)).font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
                 Spacer()
                 if model.online {
-                    Button { model.check(force: true) } label: {
-                        Label(model.checking ? "检查中" : "检查线路", systemImage: "waveform.path.ecg")
-                            .font(.system(size: 12)).foregroundStyle(teal)
-                    }.disabled(model.checking).buttonStyle(.plain)
+                    ConnectivityButton(model:model).font(.system(size:12))
+                    Menu {
+                        if let main = model.profile?.primary { NodeTestButton(model:model,group:main) }
+                        Button("全部测速") { model.check(force:true) }
+                    } label: {
+                        Label(model.checking ? "测速中" : "节点测速",systemImage:"waveform.path.ecg")
+                    }.menuStyle(.borderlessButton).fixedSize().font(.system(size:12))
+                        .disabled(model.checking || model.testingGroup != nil)
                 }
             }
             Button {

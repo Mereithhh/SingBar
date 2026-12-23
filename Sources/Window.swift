@@ -5,6 +5,10 @@ struct MainWindow: View {
     @ObservedObject var model: Model
     @ObservedObject var dash: Dashboard
     private var example:Dashboard? { dash.example }
+    private var showConnectivity:Bool {
+        model.online && example == nil && (dash.page == .policies ||
+            (dash.page == .overview && dash.replay == nil && dash.inspecting == nil))
+    }
     var body: some View {
         content.sheet(isPresented:$dash.showingUpdates) { UpdatePanel() }
     }
@@ -41,6 +45,9 @@ struct MainWindow: View {
                             }.keyboardShortcut(.cancelAction)
                         }
                     }
+                    if showConnectivity {
+                        ConnectivityButton(model:model)
+                    }
                     if dash.page.live && model.online {
                         Button { dash.locateApps() } label: {
                             Label(dash.locating ? "识别中…" : "识别应用",systemImage:"app.dashed")
@@ -68,6 +75,13 @@ struct MainWindow: View {
                         Button { model.error = nil; model.notice = nil; dash.samplingError = nil }
                             label: { Image(systemName:"xmark") }.buttonStyle(.plain).accessibilityLabel("关闭提示")
                     }.font(.system(size:12,weight:.medium)).foregroundStyle((model.error ?? dash.samplingError) == nil ? Palette.green : .orange)
+                }
+                if showConnectivity {
+                    ConnectivityResult(model:model,choose:dash.page == .overview ? {
+                        dash.groupID = model.profile?.primary
+                        dash.open(.policies)
+                        model.inspect()
+                    } : nil)
                 }
                 if let ticket = dash.change, dash.replay == nil, dash.inspecting == nil {
                     ChangeReceipt(model:model,dash:dash,ticket:ticket,compact:true)
@@ -290,8 +304,11 @@ struct PoliciesPage: View {
             HStack {
                 QueryField(text:$dash.search,prompt:"搜索组或节点").frame(maxWidth:330)
                 Spacer()
-                Button(model.checking ? "检查中…" : "检查线路") { model.check(force:true) }
-                    .disabled(!model.online || model.checking).controlSize(.large)
+                if let chosen,model.online {
+                    NodeTestButton(model:model,group:chosen.tag,title:"单测所选").controlSize(.large)
+                }
+                Button(model.checking ? "测速中…" : "全部测速") { model.check(force:true) }
+                    .disabled(!model.online || model.checking || model.testingGroup != nil).controlSize(.large)
             }
             HStack(spacing:14) {
                 ScrollView {

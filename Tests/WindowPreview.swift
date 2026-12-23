@@ -139,12 +139,30 @@ import AppKit
             return
         }
         let example = try ReplayDemo.make()
-        for (name,page) in [("overview",Page.overview),("apps",.overview),("apps-small",.overview),
+        for (name,page) in [("overview",Page.overview),("connectivity",.overview),("timeout-small",.overview),
+                            ("apps",.overview),("apps-small",.overview),
                             ("inspector",.overview),("flows",.flows),("flow-small",.flows),("all-flows",.flows),("related",.flows),("related-small",.flows),("policies",.policies),("settings",.settings),
                             ("settings-small",.settings),("switch-source",.settings),("pending",.settings),("pending-small",.settings),
                             ("replay",.overview),("verified",.overview),("narrow",.overview)] {
             dash.page = page
             m.active = nil
+            m.connectivity = nil
+            if name == "connectivity" {
+                let sample:JSON = ["id":"sample","metadata":["host":"www.gstatic.com","destinationPort":443,
+                    "network":"tcp","type":"mixed/test"],"chains":[exits[0],groups[0]],
+                    "rule":"domain_suffix=gstatic.com => route(\(groups[0]))"]
+                let packet:JSON = ["connections":[sample],"downloadTotal":0,"uploadTotal":0]
+                let row = try Frame(bytes:JSONSerialization.data(withJSONObject:packet)).rows[0]
+                m.connectivity = Connectivity(outcome:.reached(186,row),time:now)
+                let panel = NSHostingView(rootView:Panel(model:m))
+                panel.appearance = NSAppearance(named:.aqua)
+                panel.frame = NSRect(origin:.zero,size:panel.fittingSize)
+                panel.layoutSubtreeIfNeeded()
+                let rep = panel.bitmapImageRepForCachingDisplay(in:panel.bounds)!
+                panel.cacheDisplay(in:panel.bounds,to:rep)
+                try rep.representation(using:.png,properties:[:])!.write(to:dst.appendingPathComponent("connectivity-menu.png"))
+            }
+            if name == "timeout-small" { m.connectivity = Connectivity(outcome:.timeout,time:now) }
             if name == "switch-source" {
                 m.phase = .on
                 m.active = Session(reading:m.store.root,store:m.store,id:"example",settings:m.preferences,token:"")
@@ -181,7 +199,7 @@ import AppKit
                 m.current["开发工具"] = "新加坡 01"; dash.traffic = example.traffic; dash.showPeak() }
             dash.example = m.online || page == .settings ? nil : example
             let view = NSHostingView(rootView:MainWindow(model:m,dash:dash))
-            view.appearance = NSAppearance(named:["verified","related-small","settings-small","pending-small","apps-small"].contains(name) ? .darkAqua : .aqua)
+            view.appearance = NSAppearance(named:["verified","related-small","settings-small","pending-small","apps-small","timeout-small"].contains(name) ? .darkAqua : .aqua)
             let narrow = name == "narrow" || name.hasSuffix("-small")
             view.frame = NSRect(x:0,y:0,width:narrow ? 944 : 1100,height:narrow ? 624 : 706)
             view.layoutSubtreeIfNeeded()

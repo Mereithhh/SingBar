@@ -8,9 +8,11 @@ for f in Sources/*.swift; do
     [[ "$f" == Sources/App.swift || "$f" == Sources/Migration.swift ]] || files+=("$f")
 done
 xcrun swiftc -swift-version 5 -whole-module-optimization -target "${SINGBAR_ARCH:-$(uname -m)}-apple-macos14.0" \
-    -parse-as-library Helper/{Gate,SplitDNS}.swift "${files[@]}" Tests/{TailnetExample,ReplayTest,FlowTest,SnapshotTest,StartupTest,SubscriptionTest,SourceSwitchTest,SystemProxyTest,AppInstallTest}.swift -o "$tmp/replay-test"
+    -parse-as-library Helper/{Gate,SplitDNS}.swift "${files[@]}" Tests/{TailnetExample,ReplayTest,FlowTest,SnapshotTest,StartupTest,SubscriptionTest,SourceSwitchTest,SystemProxyTest,AppInstallTest,ConnectivityTest}.swift -o "$tmp/replay-test"
 python3 - "$tmp/replay-test" "${1:-${SINGBAR_BUILD:-$PWD/build}/SingBar.app}" "$tmp" <<'PY'
 import socketserver,subprocess,sys,tempfile,threading,time
+sys.dont_write_bytecode = True
+from Tests.web_fixture import fixture
 class Echo(socketserver.BaseRequestHandler):
     def handle(self):
         with self.request as sock:
@@ -28,8 +30,11 @@ class Echo(socketserver.BaseRequestHandler):
                 else:
                     sock.sendall(data)
 with tempfile.TemporaryDirectory(dir=sys.argv[3],prefix='replay-') as scratch, \
-     socketserver.ThreadingTCPServer(('127.0.0.1',0),Echo) as server:
+     socketserver.ThreadingTCPServer(('127.0.0.1',0),Echo) as server, fixture(scratch) as exit_server:
     threading.Thread(target=server.serve_forever,daemon=True).start()
-    subprocess.run([*sys.argv[1:3],scratch,str(server.server_address[1])],check=True,timeout=45)
+    threading.Thread(target=exit_server.serve_forever,daemon=True).start()
+    subprocess.run([*sys.argv[1:3],scratch,str(server.server_address[1]),str(exit_server.server_address[1])],check=True,timeout=60)
+    exit_server.shutdown()
+    assert exit_server.paths == [b"/ok", b"/redirect", b"/portal"]
     server.shutdown()
 PY
