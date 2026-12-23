@@ -381,8 +381,9 @@ import Darwin
                 guard let leader = dash.contributors.first else { fatalError("no live download leader") }
                 precondition(leader.row.id == connection.id && leader.rate.down > 0 && dash.rankingDown)
                 precondition(dash.applications.first?.speed.down == leader.rate.down)
-                if ticks == 0 { dash.open(.flows); dash.sortBy = .down }
+                if ticks == 0 { dash.open(.flows); dash.sortBy = .down; dash.filter = .transferring }
                 precondition(dash.rows.first?.id == connection.id && dash.rows.first?.rate?.down == leader.rate.down)
+                if ticks < 2 { precondition(dash.rows.subtotal.down == leader.rate.down) }
                 if ticks == 1 { dash.open(.overview) }
                 if ticks < 2 { dash.inspecting = leader.row }
                 precondition(dash.inspecting?.id == connection.id)
@@ -392,6 +393,9 @@ import Darwin
             } else if ticks > 0 {
                 precondition(frame.totals.down-original == 5242880 && dash.contributors.isEmpty)
                 precondition(dash.applications.first?.speed == .zero)
+                dash.open(.flows)
+                dash.filter = .transferring
+                precondition(dash.rows.isEmpty && dash.traffic.current.contains { $0.id == connection.id })
                 break
             }
         }

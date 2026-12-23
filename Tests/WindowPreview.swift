@@ -142,7 +142,7 @@ import AppKit
         let example = try ReplayDemo.make()
         for (name,page) in [("overview",Page.overview),("connectivity",.overview),("timeout-small",.overview),
                             ("apps",.overview),("apps-small",.overview),
-                            ("inspector",.overview),("flows",.flows),("flow-small",.flows),("all-flows",.flows),("related",.flows),("related-small",.flows),("policies",.policies),("settings",.settings),
+                            ("inspector",.overview),("flows",.flows),("flow-small",.flows),("all-flows",.flows),("transferring",.flows),("related",.flows),("related-small",.flows),("policies",.policies),("settings",.settings),
                             ("settings-small",.settings),("switch-source",.settings),("pending",.settings),("pending-small",.settings),
                             ("replay",.overview),("verified",.overview),("narrow",.overview)] {
             dash.page = page
@@ -186,6 +186,10 @@ import AppKit
             if name == "inspector" { dash.inspecting = dash.traffic.current[0] }
             if name != "inspector" { dash.inspecting = nil }
             if page == .flows { dash.selected = name == "all-flows" ? nil : dash.traffic.current[0].id }
+            if name == "transferring" {
+                dash.selected = nil
+                dash.filter = .transferring
+            }
             if name.hasPrefix("related") {
                 dash.showRelated(.application("Safari"))
                 if name == "related-small" { dash.focus(dash.traffic.current[0]) }

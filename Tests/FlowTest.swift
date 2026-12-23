@@ -128,12 +128,24 @@ extension ReplayTest {
         }
         try receive(0,initial)
         precondition(dash.rows.allSatisfy { $0.rate == nil })
+        dash.filter = .transferring
+        precondition(dash.rows.isEmpty)
+        dash.filter = .all
         precondition(dash.sortBy == .down && dash.descending && dash.showingRates)
         try receive(2,second)
         precondition(dash.rows.map(\.id) == ["2","5","1","3","6","4"])
         precondition(dash.rows[0].rate == Transfer(down:500,up:0.5) && dash.rows[3].rate == .zero)
         precondition(dash.rows[4].rate == nil && dash.rows[5].rate == nil)
         precondition(dash.rows.identified == 1 && dash.buckets.reduce(0){ $0 + $1.count } == 6)
+        dash.filter = .transferring
+        precondition(dash.rows.map(\.id) == ["2","5","1"] && dash.rows.measured == 3)
+        dash.displayRates = false
+        precondition(dash.rows.map(\.id) == ["1","2","5"])
+        dash.scope = .application("Safari")
+        precondition(dash.rows.count == 1 && dash.rows.subtotal.down == 10010)
+        dash.displayRates = true
+        dash.scope = nil
+        dash.filter = .all
         dash.sortBy = .up
         precondition(dash.rows.first?.id == "1")
         dash.descending = false

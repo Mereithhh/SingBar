@@ -82,20 +82,21 @@ struct ThroughputChart: View {
     @ObservedObject var dash: Dashboard
     let scope: String
     private func metric(_ name: String, _ value: Double?, _ color: Color, _ mode: Dashboard.ChartMode) -> some View {
-        Button {
+        let alpha = dash.chartMode == .both || dash.chartMode == mode ? 1.0 : 0.42
+        return Button {
             dash.chartMode = dash.chartMode == mode ? .both : mode
             if dash.replay != nil { dash.replay?.selected = nil }
         } label: {
             VStack(alignment:.leading,spacing:4) {
                 HStack(spacing:5) {
-                    Image(systemName: mode == .down ? "arrow.down" : "arrow.up").foregroundStyle(color)
-                    Text(name).foregroundStyle(.white.opacity(0.72))
+                    Image(systemName: mode == .down ? "arrow.down" : "arrow.up").foregroundStyle(color.opacity(alpha))
+                    Text(name).foregroundStyle(.white.opacity(0.72 * alpha))
                 }.font(.system(size:12,weight:.semibold))
                 Text(value.map { Transfer.display($0,speed:true) } ?? "—")
+                    .foregroundStyle(.white.opacity(alpha))
                     .font(.system(size:22,weight:.semibold,design:.rounded)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
             }.frame(maxWidth:.infinity, alignment:.leading)
-                .opacity(dash.chartMode == .both || dash.chartMode == mode ? 1 : 0.42)
         }.buttonStyle(.plain).help("点击单独查看" + name + "速度")
     }
     var body: some View {
@@ -139,7 +140,7 @@ private struct SampleTime:View {
     @ObservedObject var feed:TrafficFeed
     var body:some View {
         if let sample = dash.displayedSample {
-            Text(TimeText.clock(sample.time)).font(.system(size:11,design:.monospaced)).opacity(0.78)
+            Text(TimeText.clock(sample.time)).font(.system(size:11,design:.monospaced)).foregroundStyle(.white.opacity(0.78))
         }
     }
 }

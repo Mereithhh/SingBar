@@ -93,14 +93,15 @@ struct FlowRows: RandomAccessCollection {
         return hits
     }
 
-    init(_ rows:[Connection],query q:FlowQuery,prior:FlowRows? = nil,previous:[Int] = []) {
+    init(_ rows:[Connection],query q:FlowQuery,prior:FlowRows? = nil,previous:[Int] = [],moving:[Int]? = nil) {
         query = q
         source = rows
         var hits = [Int](), matched = 0
         var names = AppNames()
         var sum = Transfer.zero, samples = 0
         let summarize = q.filtered
-        hits.reserveCapacity(rows.count)
+        let count = moving?.count ?? rows.count
+        hits.reserveCapacity(count)
         var search = FlowSearch(q.search)
         // Reuse the sampler's one-frame ID mapping. Keep neither a second
         // index nor any previous rows after this pass. Sort and sum anew.
@@ -109,8 +110,12 @@ struct FlowRows: RandomAccessCollection {
             included = Array(repeating:false,count:prior.source.count)
             for i in prior.order { included[i] = true }
         }
-        for i in rows.indices {
+        // Counter patches carry candidate indices in source order. A reset
+        // or a zero delta can be in that list without any measurable traffic.
+        for offset in 0..<count {
+            let i = moving?[offset] ?? offset
             let row = rows[i]
+            if q.filter == .transferring && (row.rate?.total ?? 0) <= 0 { continue }
             if q.filter == .direct && !row.direct { continue }
             if q.filter == .proxy && (row.direct || row.route.isEmpty) { continue }
             switch q.scope {

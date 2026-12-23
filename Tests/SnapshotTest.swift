@@ -44,23 +44,30 @@ extension ReplayTest {
             for i in 0...64 {
                 items.append(["id":"flow-\(i)","start":now.ISO8601Format(),"download":7,
                               "chains":["exit-\(i % exits)","group"],
-                              "metadata":["host":"\(i % 2 == 0 ? "even" : "odd")-\(i).example"]])
+                              "metadata":["host":"\(i % 2 == 0 ? "even" : "odd")-\(i).example",
+                                          "processPath":i%2 == 0 ? "" : "/Applications/App\(i%7).app/Contents/MacOS/Child"]])
             }
             let fast = Dashboard(), full = Dashboard()
             let seed = try frame(now,items,555)
             var rows = Array(seed.rows.dropLast()), totals = seed.totals
             now.addTimeInterval(1)
-            for dash in [fast,full] {
-                dash.open(.flows)
+            let ranking = Dashboard()
+            let live = Dashboard()
+            for dash in [fast,full,ranking,live] {
+                if dash === ranking { dash.open(.overview); dash.rankApplications = true }
+                else { dash.open(.flows) }
                 dash.receive(seed)
                 dash.receive(Frame(time:now,totals:totals,rows:rows))
                 dash.traffic.identify(["flow-2":AppMatch(name:"Browser",start:rows[2].started)])
             }
+            live.filter = .transferring
             for tick in 1...150 {
                 now.addTimeInterval(tick == 125 ? 903 : tick % 27 == 0 ? 3.5 : 1)
-                if tick % 23 == 0 { fast.traffic.interrupt(); full.traffic.interrupt() }
+                if tick % 23 == 0 {
+                    for dash in [fast,full,ranking,live] { dash.traffic.interrupt() }
+                }
                 if tick % 13 == 1 {
-                    for dash in [fast,full] {
+                    for dash in [fast,full,live] {
                         dash.search = ["even","Browser","absent",""][tick / 13 % 4]
                         dash.sortBy = sorts[tick / 13 % sorts.count]
                         dash.displayRates = tick / 13 % 3 != 0
@@ -82,8 +89,22 @@ extension ReplayTest {
                 if tick % 7 == 0 { totals = totals + Transfer(down:20,up:3) }
                 let patch = LiveSample.Changes(connections:[],changes:changes,removed:[],count:rows.count,
                                                uploadTotal:totals.up,downloadTotal:totals.down)
-                fast.receive(try patch.update(fast.traffic.current,recent:fast.traffic.moving ?? [],directTags:nil,at:now))
+                let update = try patch.update(fast.traffic.current,recent:fast.traffic.moving ?? [],directTags:nil,at:now)
+                fast.receive(update)
+                ranking.receive(update)
+                live.receive(update)
                 full.receive(Frame(time:now,totals:totals,rows:rows))
+                let transferring = full.rows.filter { ($0.rate?.total ?? 0) > 0 }
+                precondition(Array(live.rows) == transferring && live.rows.measured == transferring.count)
+                let bytes = transferring.reduce(Transfer.zero) { $0 + (live.displayRates ? $1.rate! : $1.bytes) }
+                precondition(live.rows.subtotal == bytes)
+                if tick % 11 != 0 {
+                    for mode in [Dashboard.ChartMode.both,.up,.down] {
+                        ranking.chartMode = mode
+                        let reference = AppTraffic.rank(full.traffic.current,down:ranking.rankingDown)
+                        precondition(ranking.applications == reference)
+                    }
+                }
                 precondition(Array(before) == saved)
                 precondition(fast.traffic.current == full.traffic.current && fast.traffic.recent == full.traffic.recent)
                 precondition(fast.traffic.samples == full.traffic.samples && fast.traffic.totals == full.traffic.totals)
@@ -97,6 +118,8 @@ extension ReplayTest {
             precondition(fast.traffic.recent.isEmpty)
         }
         print("300 counter updates matched full frames for rates, replay, resets, exit groups and filtered table OK")
+        print("app rankings match full scans with attribution, skipped draws, resets and direction changes OK")
+        print("transferring filter matches full scans, search, sorting, totals, stop and resume OK")
     }
     // Compare the live path with the original decoder, including rejection.
     @discardableResult

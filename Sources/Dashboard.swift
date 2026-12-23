@@ -15,7 +15,7 @@ enum Page: String, CaseIterable {
     var live: Bool { self == .overview || self == .flows }
 }
 enum FlowFilter: String, CaseIterable {
-    case all = "全部", proxy = "代理", direct = "直连", ended = "已结束"
+    case all = "全部", transferring = "传输中", proxy = "代理", direct = "直连", ended = "已结束"
 }
 struct RouteRule: Identifiable {
     let id: Int
@@ -65,7 +65,8 @@ struct RouteRule: Identifiable {
     var showingRates:Bool { page == .flows && filter != .ended && displayRates }
     private var cachedRows: FlowRows?
     private var cachedBuckets: [Bucket]?
-    private var cachedApps:(down:Bool,items:[AppTraffic])?
+    // A nil direction preserves only membership while rates need refreshing.
+    private var cachedApps:(down:Bool?,items:[AppTraffic])?
     @Published var rankApplications = false {
         didSet {
             cachedApps = nil
@@ -74,8 +75,14 @@ struct RouteRule: Identifiable {
     }
     var applications:[AppTraffic] {
         let down = rankingDown
-        if let cachedApps, cachedApps.down == down { return cachedApps.items }
-        let list = AppTraffic.rank(traffic.current,down:down)
+        let list:[AppTraffic]
+        if let cachedApps {
+            if cachedApps.down == down { return cachedApps.items }
+            list = cachedApps.down == nil ? AppTraffic.refresh(cachedApps.items,traffic:traffic,down:down) :
+                AppTraffic.ordered(cachedApps.items,down:down)
+        } else {
+            list = AppTraffic.rank(traffic.current,down:down)
+        }
         cachedApps = (down,list)
         return list
     }
@@ -379,9 +386,11 @@ struct RouteRule: Identifiable {
                 feed.traffic.appendIdleSample(at:patch.time)
             } else {
                 let buckets = cachedBuckets.flatMap { traffic.updating($0,with:patch) }
-                let selection = page == .flows && filter != .ended ? cachedRows?.selection : nil
+                let selection = page == .flows && filter != .ended && filter != .transferring ? cachedRows?.selection : nil
+                let apps = showingApplications ? cachedApps?.items : nil
                 traffic.appendCounters(patch)
                 cachedBuckets = buckets
+                if let apps { cachedApps = (nil,apps) }
                 if let selection, selection.query == flowQuery {
                     cachedRows = FlowRows(traffic.current,refreshing:selection)
                 }
@@ -398,7 +407,7 @@ struct RouteRule: Identifiable {
             refreshInspection()
             return
         }
-        let prior = page == .flows && filter != .ended && !search.isEmpty ? cachedRows : nil
+        let prior = page == .flows && filter != .ended && filter != .transferring && !search.isEmpty ? cachedRows : nil
         let previous = traffic.append(frame)
         if showingApplications, !namesDue, frame.lookup == nil, let previous {
             namesDue = previous.indices.contains { previous[$0] < 0 && frame.rows[$0].process.isEmpty }
@@ -418,7 +427,8 @@ struct RouteRule: Identifiable {
     var rows: FlowRows {
         let query = flowQuery
         if let cachedRows, cachedRows.query == query { return cachedRows }
-        let result = FlowRows(query.filter == .ended ? traffic.recent : traffic.current,query:query)
+        let result = FlowRows(query.filter == .ended ? traffic.recent : traffic.current,query:query,
+                              moving:query.filter == .transferring ? traffic.moving : nil)
         cachedRows = result
         return result
     }

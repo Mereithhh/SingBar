@@ -14,7 +14,7 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 - Inspect the matching rule and actual exit. Switch nodes without forcing existing downloads to reconnect. Check the next matching connection or close just one old connection.
 - Try a subscription in an isolated Chrome window before enabling system-wide routing.
 
-**About 56 MiB for the app and core together** with 512 idle loopback connections and the overview refreshing once a second. SingBar 1.23 used 2.40 ms of CPU time per second, about 11% less than 1.22. Hiding the window stops UI sampling and keeps the proxy running. [See the four runs](docs/measurements.md)
+**One download, 511 idle connections?** Select [**传输中**](docs/transferring.png) to see just the transfer. The list refreshes once a second. Hiding the window stops UI sampling and keeps the proxy running.
 
 ![Inspect a spike, switch routes and verify a new connection using synthetic data](docs/demo.gif)
 
@@ -27,7 +27,7 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 
 ## Performance
 
-**One download, 511 idle connections.** SingBar 1.23 reuses connection details and search matches while only the byte counts change. Median time from requesting a sample to updating the overview data fell from 0.844 ms in 1.22 to 0.750 ms. A full offscreen draw still took about 23 ms. [See all six runs](docs/measurements.md)
+**The connection list took 84% less time to refresh in a full-window offscreen test.** With one download and 511 idle connections on the same Mac, a search matched all 512 rows. Median time from requesting data to drawing the window fell from 112.94 ms in 1.25 to 17.54 ms in 1.26. The overview went from 22.89 to 13.16 ms. Memory use was similar. The test did not measure download speed. [See four runs and reproduction steps](docs/measurements.md)
 
 The table below compares core APIs. Since 1.19, SingBar reads the whole list once. Each refresh then includes only new connections, closed IDs and updated counters. If the app misses an update, it fetches a fresh full list.
 
@@ -109,7 +109,7 @@ Selecting another subscription resets window and connection preferences for star
 
 Choose **实时概览 → 按应用** to rank apps by live download or upload rate. Click an app to [inspect its connections](docs/related.png). This view groups identical app names, lists unidentified traffic separately, and excludes missing rates from sums. New unidentified connections can trigger a local lookup at most once every five seconds while this view is open. Very short transfers may only appear in the overall chart. Replay is per connection.
 
-Open **连接与分流** to see live upload and download rates, sorted by download speed. A dash means there is no valid interval yet. `0 B/s` means the connection was idle. Select **累计** for totals. Direct routes are identified by type even if their names are customized.
+Open **连接与分流** to see live upload and download rates, sorted by download speed. Select [**传输中**](docs/transferring.png) to hide idle connections. The filter includes uploads, works with search, and drops a row when the next sample shows no transfer. Select **累计** for totals on the same connections. A dash means there is no valid interval yet. `0 B/s` means the connection was idle. Direct routes are identified by type even if their names are customized.
 
 Select a Safari connection and choose **查看相关连接 → 只看此应用** to see the combined download and upload rates for Safari. You can also filter by destination or actual exit and refine the results with search. App filters match identified names only. The rate subtotal excludes rows without a valid interval.
 

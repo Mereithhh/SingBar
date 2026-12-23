@@ -22,6 +22,11 @@ struct QueryField: View {
 struct FlowList: View {
     @ObservedObject var dash: Dashboard
     var online: Bool
+    private var categories:some View {
+        Picker("连接分类",selection:$dash.filter) {
+            ForEach(FlowFilter.allCases,id:\.self) { f in Text(f.rawValue).tag(f) }
+        }.labelsHidden()
+    }
     private func header(_ label: String, _ key: Dashboard.SortKey) -> some View {
         Button {
             if dash.sortBy == key { dash.descending.toggle() }
@@ -38,19 +43,21 @@ struct FlowList: View {
         let compact = dash.chosen != nil
         let live = dash.showingRates
         VStack(alignment:.leading,spacing:0) {
-            HStack {
-                Picker("连接分类",selection:$dash.filter) {
-                    ForEach(FlowFilter.allCases,id:\.self) { f in Text(f.rawValue).tag(f) }
-                }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:270)
+            HStack(spacing:12) {
+                ViewThatFits(in:.horizontal) {
+                    categories.pickerStyle(.segmented).fixedSize()
+                    categories.pickerStyle(.menu).frame(width:110)
+                }.layoutPriority(1)
+                 .help("「传输中」只列出最近一次采样有上传或下载的连接")
                 if dash.filter != .ended {
                     Picker("流量单位",selection:$dash.displayRates) {
                         Text("实时").tag(true)
                         Text("累计").tag(false)
-                    }.labelsHidden().pickerStyle(.segmented).frame(width:106)
+                    }.labelsHidden().pickerStyle(.segmented).fixedSize()
                 }
                 Spacer(minLength:0)
                 QueryField(text:$dash.search,prompt:compact ? "搜索" : "域名、应用、规则或出口")
-                    .frame(minWidth:90,maxWidth:260)
+                    .frame(minWidth:118,maxWidth:260)
             }.padding(14)
             if rows.query.filtered { subtotal(rows) }
             HStack(spacing:10) {
@@ -64,8 +71,7 @@ struct FlowList: View {
             if rows.isEmpty {
                 VStack(spacing:9) {
                     Image(systemName:online ? "waveform.path.ecg" : "cable.connector.slash").font(.system(size:23))
-                    Text(!online ? "连接后查看每条请求的去向" : dash.paused ? "已暂停采样" :
-                            dash.filter == .ended ? "暂无已结束的采样连接" : !rows.query.filtered ? "等待新连接" : "没有匹配的连接")
+                    Text(emptyMessage(rows))
                         .font(.system(size:13,weight:.medium))
                 }.foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
@@ -88,7 +94,7 @@ struct FlowList: View {
             }
             Divider()
             HStack {
-                Text("\(rows.count) 条")
+                Text(dash.filter == .transferring ? "传输中 \(rows.count) / \(dash.traffic.current.count) 条" : "\(rows.count) 条")
                 Spacer()
                 if dash.filter == .ended {
                     Text("最近 15 分钟 · 最多 256 条")
@@ -98,6 +104,16 @@ struct FlowList: View {
                 }
             }.captionLabel().frame(height:33).padding(.horizontal,16)
         }.panelSurface()
+    }
+    private func emptyMessage(_ rows:FlowRows) -> String {
+        if !online { return "连接后查看每条请求的去向" }
+        if dash.paused { return "已暂停采样" }
+        if dash.filter == .ended { return "暂无已结束的采样连接" }
+        if dash.filter == .transferring {
+            if dash.traffic.rate == nil { return "等待连续采样" }
+            if rows.query.search.isEmpty && rows.query.scope == nil { return "最近一次采样没有正在传输的连接" }
+        }
+        return rows.query.filtered ? "没有匹配的连接" : "等待新连接"
     }
     private func subtotal(_ rows:FlowRows) -> some View {
         HStack(spacing:8) {
@@ -122,9 +138,11 @@ struct FlowList: View {
             .help("只合计列表中可测量的连接。应用按识别出的名称匹配，可能漏掉短连接或未识别的应用。")
     }
     private func amount(_ value:Double?,live:Bool,color:Color) -> some View {
-        Text(value.map { Transfer.display($0,speed:live) } ?? "—")
-            .foregroundStyle(live && (value ?? 0) > 0 ? color : Color.primary)
-            .opacity(live && (value ?? 0) == 0 ? 0.54 : 1)
+        // Dim only the glyphs. Per-cell view opacity adds a transparency
+        // layer for every idle rate in a mostly stationary connection list.
+        let ink:Color = live ? ((value ?? 0) > 0 ? color : .primary.opacity(0.54)) : .primary
+        return Text(value.map { Transfer.display($0,speed:live) } ?? "—")
+            .foregroundStyle(ink)
             .lineLimit(1).minimumScaleFactor(0.8).frame(width:86,alignment:.trailing)
     }
     private func flow(_ row: Connection,compact:Bool,live:Bool) -> some View {

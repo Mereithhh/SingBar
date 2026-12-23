@@ -7,8 +7,8 @@
   <key>CFBundleIdentifier</key><string>com.mereith.SingBar</string>
   <key>CFBundleExecutable</key><string>SingBar</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.25.0</string>
-  <key>CFBundleVersion</key><string>28</string>
+  <key>CFBundleShortVersionString</key><string>1.26.0</string>
+  <key>CFBundleVersion</key><string>29</string>
   <key>CFBundleIconFile</key><string>SingBar</string>
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
