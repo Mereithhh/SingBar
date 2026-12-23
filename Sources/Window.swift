@@ -6,6 +6,9 @@ struct MainWindow: View {
     @ObservedObject var dash: Dashboard
     private var example:Dashboard? { dash.example }
     var body: some View {
+        content.sheet(isPresented:$dash.showingUpdates) { UpdatePanel() }
+    }
+    @ViewBuilder private var content:some View {
         if dash.showingSetup && model.sources.isEmpty && example == nil {
             Welcome(model:model,dash:dash)
         } else {
@@ -79,7 +82,7 @@ struct MainWindow: View {
                     }
                 case .policies: PoliciesPage(model:model,dash:dash)
                 case .rules: RulesPage(dash:dash,online:model.online)
-                case .settings: PreferencesPage(model:model)
+                case .settings: PreferencesPage(model:model,updates:{ dash.showingUpdates = true })
                 }
             }.padding(.horizontal,22).padding(.top,9).padding(.bottom,22)
                 .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)

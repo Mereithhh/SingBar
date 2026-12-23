@@ -10,6 +10,26 @@ import AppKit
         app.applicationIconImage = NSImage(contentsOf:icon)
         let m = Model(Store(root: dst.appendingPathComponent("unused"),bin:dst))
         if !CommandLine.arguments.contains("--lifecycle") {
+            func capture<V:View>(_ view:V,_ name:String,dark:Bool = false) throws {
+                let host = NSHostingView(rootView:view)
+                host.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
+                host.frame = NSRect(origin:.zero,size:host.fittingSize)
+                host.layoutSubtreeIfNeeded()
+                precondition(host.bounds.width <= 520 && host.bounds.height < 500)
+                let image = host.bitmapImageRepForCachingDisplay(in:host.bounds)!
+                host.cacheDisplay(in:host.bounds,to:image)
+                try image.representation(using:.png,properties:[:])!.write(to:dst.appendingPathComponent(name+".png"))
+            }
+            let next = AppRelease(version:AppVersion("1.22.0")!,size:36_000_000)
+            try capture(ReleaseDetails(current:"1.21.0",result:.success(next),close:{})
+                .background(Color(nsColor:.windowBackgroundColor)),"app-update")
+            for update in [true,false] {
+                let card = InstallCard(version:next.version.description,previous:update ? "1.21.0" : nil,
+                    location:update ? "~/Applications/SingBar.app" : "/Applications/SingBar.app",
+                    running:update,progress:nil,cancel:{},install:{})
+                try capture(card.background(Color(nsColor:.windowBackgroundColor)),
+                            update ? "upgrade" : "install",dark:update)
+            }
             let onboarding = Desktop(model:m).dash
             precondition(onboarding.showingSetup)
             m.serviceReady = false; m.serviceInstalled = false; m.proxySupported = false

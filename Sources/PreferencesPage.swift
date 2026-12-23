@@ -3,12 +3,21 @@ import ServiceManagement
 
 struct PreferencesPage: View {
     @ObservedObject var model: Model
+    let updates:()->Void
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
                 SubscriptionSettings(model:model)
                 TailnetSettings(model:model)
                 StartupSettings(model:model)
+                HStack {
+                    VStack(alignment:.leading,spacing:5) {
+                        Label(AppVersion.current.isEmpty ? "SingBar" : "SingBar " + AppVersion.current,systemImage:"shippingbox").font(.headline)
+                        Text("仅在点击时向 GitHub 查询正式版，不自动下载安装。").captionLabel()
+                    }
+                    Spacer()
+                    Button("检查应用更新…",action:updates)
+                }.padding(18).panelSurface()
                 VStack(alignment:.leading,spacing:12) {
                     Label("连接方式",systemImage:"network").font(.headline)
                     Picker("连接方式",selection:Binding(get:{model.link},set:model.setLink)) {

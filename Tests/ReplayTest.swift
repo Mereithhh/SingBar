@@ -9,6 +9,8 @@ import Darwin
         let args = CommandLine.arguments
         let store = Store(root:URL(fileURLWithPath:args[2]),bin:URL(fileURLWithPath:args[1]).appendingPathComponent("Contents"))
         try store.prepare()
+        try releaseMetadata()
+        try installation(store)
         try temporaryBrowser(store.root)
         coreSnapshots()
         TailnetExample.checkAnswers()

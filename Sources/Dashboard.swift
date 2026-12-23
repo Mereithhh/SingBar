@@ -108,6 +108,7 @@ struct RouteRule: Identifiable {
     @Published var paused = false { didSet { reconcile() } }
     @Published var samplingError: String?
     @Published var confirmTunnel = false
+    @Published var showingUpdates = false
     @Published var sortBy = SortKey.down
     @Published var descending = true
     @Published var chartMode = ChartMode.both
@@ -221,6 +222,7 @@ struct RouteRule: Identifiable {
         else { scope = .exits(bucket.exits) }
     }
     func closeWindow() {
+        if showingUpdates { showingUpdates = false }
         if confirmTunnel { confirmTunnel = false }
         rankApplications = false
         sessionRevision += 1

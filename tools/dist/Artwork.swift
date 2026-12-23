@@ -28,7 +28,8 @@ for scale in [1,2] {
         curve.curve(to:NSPoint(x:600,y:36+y),controlPoint1:NSPoint(x:215,y:4+y),controlPoint2:NSPoint(x:352,y:40+y))
         green.withAlphaComponent(0.12).setStroke(); curve.stroke()
     }
-    title("安装后，推出磁盘映像并从「应用程序」打开 SingBar。",13,.regular,62,ink)
+    title("已有旧版？双击左侧图标，在原位置更新。",14,.medium,66,ink)
+    title("Already installed? Double-click SingBar to update in place.",12,.regular,44,green)
     NSGraphicsContext.restoreGraphicsState()
     let name = scale == 1 ? "install.png" : "install@2x.png"
     try surface.representation(using:.png,properties:[:])!.write(to:destination.appendingPathComponent(name))

@@ -82,6 +82,7 @@ import Combine
             let menu = NSMenu()
             menu.addItem(withTitle:"打开主窗口",action:#selector(openWindow),keyEquivalent:"").target = self
             menu.addItem(withTitle:"订阅与设置…",action:#selector(Desktop.showSettings),keyEquivalent:",").target = desktop
+            menu.addItem(withTitle:"检查应用更新…",action:#selector(Desktop.showUpdates),keyEquivalent:"").target = desktop
             let action = menu.addItem(withTitle: model.actionTitle + " · " + model.link.rawValue,
                                       action: #selector(toggle), keyEquivalent: "")
             action.target = self
@@ -114,13 +115,21 @@ import Combine
                     try preview(path)
                 } else if ["--import","--refresh"].contains(cmd) {
                     try Store.standard.prepare()
-                    let lock = try appLock()
+                    let lock = try Store.standard.acquireLock()
                     defer { close(lock) }
                     try await Diagnostics.run(cmd, store: .standard)
                 } else { try await Diagnostics.run(cmd, store: .standard) }
                 return
             }
             do {
+                if AppInstall.isInstaller(Bundle.main.bundleURL) {
+                    let app = NSApplication.shared
+                    app.setActivationPolicy(.regular)
+                    let installer = try InstallWindow(plan:AppInstall(source:Bundle.main.bundleURL))
+                    app.delegate = installer
+                    withExtendedLifetime(installer) { app.run() }
+                    return
+                }
                 try Store.standard.prepare()
                 try launch()
             } catch {
@@ -136,17 +145,8 @@ import Combine
             }
         } catch { print(explain(error)); exit(1) }
     }
-    static func appLock(_ name:String = "app.lock") throws -> Int32 {
-        let lock = open(Store.standard.root.appendingPathComponent(name).path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        guard lock >= 0 else { throw Failure("无法写入应用数据目录，请检查当前账户的文件权限。") }
-        guard flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-            close(lock)
-            throw Failure("已有 SingBar 正在运行。请点菜单栏图标打开窗口，升级时请先退出旧版。")
-        }
-        return lock
-    }
     @MainActor static func launch(join:pid_t? = nil,demo:Bool = false) throws {
-        let lock = try appLock(join == nil ? "app.lock" : "window.lock")
+        let lock = try Store.standard.acquireLock(join == nil ? "app.lock" : "window.lock")
         defer { close(lock) }
         try Store.standard.removeAbandonedRuns()
         let application = NSApplication.shared

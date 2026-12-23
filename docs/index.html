@@ -126,7 +126,7 @@
       <h2>从下载到第一次连接</h2>
       <ol>
         <li><h3>拖到「应用程序」</h3>
-          <p>打开 <a href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">SingBar-macOS.dmg</a>，拖入应用，推出磁盘映像。升级前请先断开并退出旧版。</p>
+          <p>打开 <a href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">SingBar-macOS.dmg</a>，首次安装拖入应用，推出磁盘映像。升级时双击里面的 SingBar，<a href="upgrade.png">确认原来的安装位置</a>。</p>
         </li>
         <li><h3>从「应用程序」打开</h3>
           <p>本版使用临时签名，尚无 Apple 公证。如果系统无法验证开发者，请先看<a href="#trust">首次打开说明</a>。打开后可先体验离线示例。</p>
@@ -152,7 +152,9 @@
       </details>
       <details>
         <summary>升级后要重新导入订阅或反复授权吗？</summary>
-        <p>订阅会保留。先断开并退出旧版，再用新版覆盖原来的 App。仅本机端口会直接使用新版内核。旧整机服务也能继续连接，想降低实时监控的开销，可在「订阅与设置」点「升级整机服务」。升级时确认一次，日常重连无需重复授权。</p>
+        <p>订阅、节点偏好和启动设置会保留。双击新版 DMG 里的 SingBar，核对旧版位置。更新时会退出旧版并断开代理，请先保存工作。双击只唤起旧版时，请先退出旧版再试。</p>
+        <p>仅本机端口直接使用新版内核。旧整机服务可以继续连接。需要新功能时，可在「订阅与设置」点「升级整机服务」。升级服务时确认一次，日常重连无需重复授权。</p>
+        <p>1.22 起，右键点菜单栏图标可<a href="app-update.png">检查应用更新</a>。只在点击时访问 GitHub，由浏览器下载安装包。</p>
       </details>
       <details>
         <summary>能直接用主机名连接内网设备吗？</summary>
@@ -202,8 +204,8 @@
       <span>SingBar &nbsp; / &nbsp; macOS 14+</span>
       <button type="button" aria-label="关闭安装说明" autofocus>✕</button>
     </div>
-    <h2 id="setup-title">下载后，把 SingBar 拖到应用程序</h2>
-    <p>在「下载」里双击 <strong>SingBar-macOS.dmg</strong>。如果已安装旧版，请先断开并退出。</p>
+    <h2 id="setup-title">首次安装，拖到「应用程序」</h2>
+    <p>打开 <strong>SingBar-macOS.dmg</strong>。已有旧版？双击里面的 SingBar，<a href="upgrade.png">确认原位置</a>后再更新。退出旧版会中断连接。</p>
     <div class="drag" aria-hidden="true">
       <div><img src="icon.png" width="72" height="72" alt="">SingBar</div>
       <svg width="68" height="24" viewBox="0 0 68 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h60m-10-10 10 10-10 10"/></svg>

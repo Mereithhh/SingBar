@@ -59,12 +59,17 @@ import Combine
         dash.open(.settings)
         show()
     }
+    @objc func showUpdates() {
+        show()
+        dash.showingUpdates = true
+    }
     func installMenu() {
         let menu = NSMenu()
         let app = NSMenuItem()
         menu.addItem(app)
         let items = NSMenu()
         items.addItem(withTitle:"关于 SingBar",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
+        items.addItem(withTitle:"检查应用更新…",action:#selector(showUpdates),keyEquivalent:"").target = self
         items.addItem(withTitle:"订阅与设置…",action:#selector(showSettings),keyEquivalent:",").target = self
         items.addItem(.separator())
         items.addItem(withTitle:"隐藏 SingBar",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")

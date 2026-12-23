@@ -44,7 +44,13 @@ These are core-only readings with different payloads. In a separate eight-round 
 
 A Mac App Store edition is planned. System-wide routing needs work to meet [Apple’s sandbox requirements](https://developer.apple.com/app-store/review/guidelines/#software-requirements). We have no submission or release date yet.
 
-To upgrade, disconnect and quit the old version, then replace the app in its original location. Source builds normally live in `~/Applications`. Profiles are stored separately. Older helpers continue to provide full connection snapshots. For incremental monitoring in system proxy or TUN mode, disconnect and choose **订阅与设置 → 升级整机服务** once. This upgrade requires administrator consent. Routine reconnects do not. Local mode uses the bundled engine immediately.
+**Upgrading?** Open the new DMG and double-click SingBar. [Check the version and location](docs/upgrade.png) before confirming. The installer checks both Applications folders and stops if both contain SingBar. If the old app comes to the front, quit it and try again. For a custom location, quit and replace the installed app in Finder.
+
+Save any work in the temporary browser and finish transfers first. The installer checks the staged copy before asking the old app to quit. Quitting interrupts connections. The installer verifies the replacement and attempts to restore the previous copy if that check fails. Profiles and startup choices are preserved, including automatic connection. Eject the DMG once the new app is running.
+
+Starting in 1.22, right-click the menu bar icon and choose **检查应用更新…** to [check for updates](docs/app-update.png). GitHub is contacted on request. Your browser handles downloads.
+
+Older helpers continue to work. For incremental monitoring and dynamic aliases in system proxy or TUN mode, disconnect and choose **订阅与设置 → 升级整机服务** once. This upgrade requires administrator consent. Routine reconnects do not. Local mode uses the bundled engine immediately.
 
 ![First run, with local proxy selected](docs/welcome.png)
 

@@ -41,7 +41,7 @@ import AppKit
             self.exited?.cancel()
             self.removed?.cancel()
             self.updated?.cancel()
-            do { self.mainLock = try Entry.appLock() }
+            do { self.mainLock = try Store.standard.acquireLock() }
             catch { NSApp.terminate(nil); return }
             app.model.finish()
             app.model.setup()
