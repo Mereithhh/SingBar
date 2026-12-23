@@ -6,17 +6,30 @@ on:
       - 'docs/**'
       - '**.md'
   pull_request:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner architecture
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-15
+        default: macos-15-intel
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: macos-15
+    # One native run per push. The other architecture is available on demand.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the proxy core
-        run: brew install sing-box && sing-box version
+      - name: Verify the pinned upstream test core
+        run: |
+          core="$(bash Tests/ci-core.sh)"
+          "$core" version
+          echo "SINGBOX_BIN=$core" >> "$GITHUB_ENV"
       - name: Build, validate subscriptions and route loopback traffic
         run: make test

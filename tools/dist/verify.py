@@ -2,6 +2,9 @@
 import os, plistlib, re, subprocess as sp, sys
 from pathlib import Path
 
+if not __debug__:
+    raise SystemExit("Distribution checks require Python assertions. Disable PYTHONOPTIMIZE.")
+
 app = Path(sys.argv[1])
 contents = app / "Contents"
 def read(*args):

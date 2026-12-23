@@ -6,6 +6,7 @@ install: all
 setup:
 	bash tools/setup.sh
 test: all
+	python3 -B Tests/distribution.py
 	/usr/bin/ruby --disable-gems Tests/rules.rb
 	/usr/bin/ruby --disable-gems Tests/portable.rb
 	python3 -B Tests/installer.py

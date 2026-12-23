@@ -416,6 +416,24 @@ import Darwin
         dash.switchRoute(row,model:m,group:group,from:"B",to:"A")
         for await busy in m.$applying.values where !busy { break }
         precondition(dash.change == nil && m.error != nil)
+        // Undo leaves B open. Close only that old connection via the inspector.
+        dash.receive(try await api.frame())
+        guard let old = dash.traffic.current.first(where: { $0.exit == "B" }) else {
+            fatalError("undo closed a live flow")
+        }
+        dash.focus(old)
+        dash.closeSelected(old.id)
+        for await (selected,error) in dash.$selected.combineLatest(dash.$samplingError).values {
+            precondition(error == nil)
+            if selected == nil { break }
+        }
+        var byte:UInt8 = 0
+        let ended = recv(second,&byte,1,0)
+        precondition(ended == 0 || (ended == -1 && errno == ECONNRESET))
+        echo(first)
+        let remaining = try await api.frame()
+        precondition(remaining.rows.map(\.id) == [row.id])
+        print("inspector closed only the old B connection, A still echoed OK")
         await download(api,fd:first,connection:row)
         m.disconnect()
         for await phase in m.$phase.values where phase == .off { break }

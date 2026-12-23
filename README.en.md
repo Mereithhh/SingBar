@@ -25,6 +25,8 @@ To upgrade, disconnect and quit the old version, then replace the app in its ori
 2. The first import defaults to **仅本机端口** for a local HTTP or SOCKS5 proxy. Point your chosen app at `127.0.0.1:7897`. For system routing, quit other tunnel clients and choose **整机 TUN**. Installing the helper requires administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
 3. Press ⌘↩ to validate and connect. Select **仅保存** to save without connecting. Closing the window during validation cancels the pending connection. Manage additional subscriptions under **订阅与设置**.
 
+**Will it rewrite my file?** SingBar reads the selected file and checks a converted copy in its own data directory with the bundled sing-box. Generic imports generate local listeners, a control interface and DNS settings. **仅节点** also discards original groups and rules. SingBar runs on macOS 14 or later and leaves macOS system proxy settings alone.
+
 ### Try a separate Chrome window
 
 With Google Chrome installed, connect in local mode and choose **实时概览 → 打开临时 Chrome**. Press ⌘L in the new window to enter a URL. You can also find this action in the lower-left port menu and the menu bar panel under **…**. [See the controls](docs/local.png).
@@ -58,6 +60,8 @@ Open **连接与分流** to see live upload and download rates, sorted by downlo
 Select a Safari connection and choose **查看相关连接 → 只看此应用** to see the combined download and upload rates for Safari. You can also filter by destination or actual exit and refine the results with search. App filters match identified names only. The rate subtotal excludes rows without a valid interval.
 
 Select an exit on the overview to filter connections, or scrub back up to 15 minutes. After changing a group, open a new connection from the same app to the same destination within 30 seconds. Existing connections may keep their previous exit. When the original app is known, verification requires a matching app name. Otherwise SingBar only confirms the destination's route. You can undo the change.
+
+To retry one old connection, select it in **连接与分流**, click **断开这条连接** and retry in the original app. This can interrupt downloads and other requests sharing that connection.
 
 The chart uses network interface counters when disconnected and core traffic when connected. While connected and idle, the live chart still records zero rates about once a second. Unchanged lists can skip the refresh. [See the measurements](docs/measurements.md).
 
