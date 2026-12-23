@@ -314,12 +314,16 @@ struct RouteRule: Identifiable {
         }
         guard page.live && !paused else { return }
         sampler = Task { [weak self] in
+            var cursor:String?
             while !Task.isCancelled {
                 do {
                     let identify = self?.requestOrigins(at:Date()) ?? false
-                    let frame = try await api.frame(identify:identify)
+                    let sample = try await api.liveSample(since:cursor,previous:self?.traffic.current ?? [],identify:identify)
                     guard self?.generation == stamp, !Task.isCancelled else { return }
+                    let frame = sample.frame
+                    let newer = frame.time > (self?.traffic.last ?? .distantPast)
                     self?.receive(frame)
+                    cursor = newer ? sample.cursor : nil
                     if let self, let lookup = frame.lookup, !locating {
                         namesDue = false
                         if !traffic.current.isEmpty { nextNameCheck = frame.time.addingTimeInterval(5) }
@@ -329,6 +333,7 @@ struct RouteRule: Identifiable {
                     if self?.samplingError != nil { self?.samplingError = nil }
                 } catch {
                     guard self?.generation == stamp, !Task.isCancelled else { return }
+                    cursor = nil
                     self?.traffic.interrupt()
                     self?.samplingError = "暂时无法读取流量，正在重试"
                 }

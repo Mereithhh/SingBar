@@ -12,6 +12,7 @@ import Darwin
         try temporaryBrowser(store.root)
         coreSnapshots()
         try snapshots()
+        try incrementalSnapshots()
         try lookup()
         try flowTable()
         try idleSamples()
@@ -412,7 +413,27 @@ import Darwin
         defer { m.active?.stop() }
         let api = m.active!.api
         dash.bind(api)
-        dash.receive(try await api.frame())
+        var cursor:String?
+        func refresh(identify:Bool = false) async throws -> Frame {
+            let sample = try await api.liveSample(since:cursor,previous:dash.traffic.current,identify:identify)
+            precondition(sample.incremental == (cursor != nil && !identify))
+            cursor = sample.cursor
+            if ProcessInfo.processInfo.environment["SINGBAR_EXPECT_INCREMENTAL"] == "1" {
+                precondition(cursor != nil)
+            }
+            let raw = try await api.frame()
+            precondition(sample.frame.totals == raw.totals)
+            let observed = sample.frame.rows.map { row -> Connection in
+                var fields = row
+                fields.rate = nil
+                fields.matchedApp = nil
+                return fields
+            }
+            precondition(observed.sorted { $0.id < $1.id } == raw.rows.sorted { $0.id < $1.id })
+            dash.receive(sample.frame)
+            return sample.frame
+        }
+        _ = try await refresh()
         let first = openEcho(port); defer { close(first) }
         let bytes = try await api.request("/connections")
         let live = compareSnapshot(bytes,tags:api.directTags)
@@ -423,20 +444,20 @@ import Darwin
         } else {
             print("real /connections used compatible Foundation decoder")
         }
-        dash.receive(try await api.frame())
+        _ = try await refresh()
         dash.showPeak()
         guard let row = dash.contributors.first?.row else { fatalError("real echo missing from replay") }
         precondition(row.route == ["Group","A"] && row.direct)
-        let attributed = try await api.frame(identify:true)
+        let attributed = try await refresh(identify:true)
         let names = await attributed.lookup!.identify(missing:[row.id])
         precondition(names[row.id]?.name == "replay-test")
         print("one-pass lookup matched live TCP peer to test executable OK")
         dash.switchRoute(row,model:m,group:group,from:"A",to:"B")
         for await busy in m.$applying.values where !busy { break }
-        dash.receive(try await api.frame())
+        _ = try await refresh()
         precondition(m.current[group.id] == "B" && dash.change != nil && dash.change?.evidence == nil)
         let second = openEcho(port); defer { close(second) }
-        dash.receive(try await api.frame())
+        _ = try await refresh()
         precondition(dash.change?.evidence?.exit == "B" && dash.contributors.first?.row.exit == "A")
         try await groupedTransfer(api,first:first,second:second)
         dash.undoRoute(model:m)
@@ -447,7 +468,7 @@ import Darwin
         for await busy in m.$applying.values where !busy { break }
         precondition(dash.change == nil && m.error != nil)
         // Undo leaves B open. Close only that old connection via the inspector.
-        dash.receive(try await api.frame())
+        _ = try await refresh()
         guard let old = dash.traffic.current.first(where: { $0.exit == "B" }) else {
             fatalError("undo closed a live flow")
         }
@@ -461,8 +482,16 @@ import Darwin
         let ended = recv(second,&byte,1,0)
         precondition(ended == 0 || (ended == -1 && errno == ECONNRESET))
         echo(first)
-        let remaining = try await api.frame()
+        let remaining = try await refresh()
         precondition(remaining.rows.map(\.id) == [row.id])
+        if let cursor {
+            _ = try await api.liveSample(since:cursor,previous:remaining.rows)
+            let reset = try await api.liveSample(since:cursor,previous:remaining.rows)
+            precondition(!reset.incremental && reset.cursor != nil && reset.frame.rows == remaining.rows)
+            print("incremental samples matched upstream including attribution, changed routes, close and dropped response OK")
+        } else {
+            print("standard controller fallback matched upstream snapshots OK")
+        }
         print("inspector closed only the old B connection, A still echoed OK")
         await download(api,fd:first,connection:row)
         m.disconnect()

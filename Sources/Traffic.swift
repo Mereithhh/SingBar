@@ -58,7 +58,7 @@ struct Connection: Identifiable, Equatable {
         return ruleKey.isEmpty ? "未返回规则" : ruleKey
     }
     let route: [String]
-    let bytes: Transfer
+    var bytes: Transfer
     // nil means no valid interval, different from an observed idle connection.
     var rate: Transfer?
     let started: String
@@ -179,6 +179,12 @@ struct Frame {
     let totals: Transfer
     let rows: [Connection]
     let lookup:AppLookup?
+    init(time:Date, totals:Transfer, rows:[Connection]) {
+        self.time = time
+        self.totals = totals
+        self.rows = rows
+        lookup = nil
+    }
     init(bytes:Data,at time:Date = Date(),directTags:Set<String>? = nil,lookupPort:Int? = nil) throws {
         if let live = CoreSnapshot.decode(bytes,directTags:directTags,lookupPort:lookupPort) {
             self.time = time
@@ -332,6 +338,10 @@ struct Traffic {
         if continuous, let last, delta > 0 && delta < 3.5 && frame.totals.down >= totals.down && frame.totals.up >= totals.up {
             let leaders = Contribution.collect(current,previous:previous,rows:&rows,from:last,to:frame.time)
             samples.append(.init(time:frame.time,rate:(frame.totals - totals) / delta,leaders:leaders))
+        } else {
+            // An empty delta can share the previous idle table. A suspended
+            // Mac or a reset counter breaks that interval, even at zero.
+            for i in rows.indices where rows[i].rate != nil { rows[i].rate = nil }
         }
         continuous = true
         trimSamples(at:frame.time)

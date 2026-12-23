@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(dir=tmp,prefix="installer test ") as name:
     quoted=shlex.quote(name)
     helper=base/'Helpers'
     helper.mkdir()
-    for item in ['SingTunnel','sing-box']:
+    for item in ['SingTunnel','SingBarCore']:
         (helper/item).write_text('#!/bin/sh\nexit 13\n')
         (helper/item).chmod(0o700)
     stub=base/'fake-launchctl'

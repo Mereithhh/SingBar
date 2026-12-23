@@ -19,15 +19,20 @@ notice_names = ("license", "licence", "notice", "copying", "copyright", "authors
 with zipfile.ZipFile(out / "SingBar-core-source.zip", "w", compression=zipfile.ZIP_DEFLATED) as archive, \
      (out / "ThirdPartyNotices.txt").open("w", encoding="utf-8") as notices:
     archive.write(out / "core.tar.gz", root + "core.tar.gz", compress_type=zipfile.ZIP_STORED)
-    archive.write(Path(__file__).with_name("build-core.sh"), root + "build-core.sh")
+    for name in ("build-core.sh","overlay.py","monitor.go","monitor_test.go","accounting.go"):
+        archive.write(Path(__file__).with_name(name), root + name)
     archive.write(out / "sing-box-LICENSE", root + "LICENSE")
     archive.writestr(root + "README.txt",
-        "Unmodified sing-box 1.14.9 and the Go module archives for both macOS architectures.\n"
+        "SingBarCore, based on sing-box 1.14.9, GPL-3.0-or-later. Modified 2026-12-23.\n"
+        "The upstream archive is intact. overlay.py changes the CLI name and wires in\n"
+        "monitor.go and accounting.go for opt-in incremental statistics. Includes module archives.\n"
         "Use Go 1.26.12 and Xcode Command Line Tools on a Mac. From this directory run\n"
         "bash build-core.sh\n"
-        "The build uses the included file proxy. Output is build/dist/sing-box.\n"
+        "The build uses the included file proxy and Python 3. Output is build/dist/SingBarCore.\n"
         "The SingBar source archive includes the desktop client, packaging scripts and full GPL.\n")
-    notices.write("SingBar includes sing-box 1.14.9 as a separate executable.\n"
+    notices.write("SingBarCore is an independent build based on sing-box 1.14.9.\n"
+                  "Modified 2026-12-23 for opt-in incremental monitoring and CLI identification.\n"
+                  "This build is not endorsed by SagerNet. GPL-3.0-or-later.\n"
                   "Source and build scripts: https://github.com/Mereithhh/SingBar/releases\n"
                   "See sing-box-LICENSE and LICENSE for licensing terms.\n")
     for mod in modules:

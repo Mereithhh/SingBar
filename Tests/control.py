@@ -1,8 +1,8 @@
-"""Compare the stock loopback control interfaces without starting either GUI."""
+"""Measure full and incremental connection reads on loopback without a GUI."""
 from contextlib import ExitStack
 from pathlib import Path
 from statistics import median
-import http.client, json, resource, select, socket, tempfile, threading, time
+import http.client, json, os, resource, select, socket, tempfile, threading, time
 
 import forward as f
 
@@ -53,20 +53,37 @@ def exercise(folder, engine, count):
         controller = http.client.HTTPConnection(f.host, api, timeout=5)
         stack.callback(controller.close)
         payload = b'z' * 8192
+        cursor = None
+        active = {}
 
         def sample(move):
+            nonlocal cursor
             if move:
                 client, server = peers[0]
                 server.sendall(payload)
                 assert f.read(client, len(payload)) == payload
+            path = '/connections'
+            if engine == 'incremental':
+                path += '?singbar=1' + ('&since=' + cursor if cursor else '')
             before = time.perf_counter_ns()
-            controller.request('GET', '/connections', headers={'Authorization': 'Bearer ' + f.token})
+            controller.request('GET', path, headers={'Authorization': 'Bearer ' + f.token})
             response = controller.getresponse()
             body = response.read()
             elapsed = (time.perf_counter_ns() - before) / 1e6
             assert response.status == 200
             snapshot = json.loads(body)
             rows = snapshot['connections'] or []
+            if engine == 'incremental':
+                if cursor:
+                    assert response.getheader('X-SingBar-Base') == cursor
+                    assert not rows and not snapshot['removed'] and snapshot['count'] == count
+                    for key, values in snapshot['changes'].items():
+                        active[key]['download'], active[key]['upload'] = values
+                else:
+                    active.update((r['id'], r) for r in rows)
+                cursor = response.getheader('X-SingBar-Next')
+                assert cursor
+                rows = list(active.values())
             assert len(rows) == count
             assert all(int(r['metadata']['destinationPort']) == target and
                        r['chains'][0].lower() == 'direct' for r in rows)
@@ -108,11 +125,16 @@ def run():
         resource.setrlimit(resource.RLIMIT_NOFILE, (1200, hard))
     f.tmp.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=f.tmp, prefix='control-') as temp:
-        engines = ['sing-box', 'mihomo']
+        baseline = os.getenv('SINGBAR_BASE_CORE')
+        packaged = f.core
+        engines = ['full', 'incremental'] if baseline else ['sing-box', 'mihomo']
+        if baseline and os.getenv('SINGBAR_COMPARE_MIHOMO') == '1':
+            engines.append('mihomo')
         for count in [0, 64, 512]:
             results = {name: [] for name in engines}
             for _ in range(4):
                 for engine in engines:
+                    f.core = Path(baseline).resolve() if engine == 'full' else packaged
                     result = exercise(Path(temp), engine, count)
                     results[engine].append(result)
                     print('round', count, engine, result, flush=True)

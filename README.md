@@ -14,7 +14,7 @@
 - **换节点**　已有下载可以继续。SingBar 会用新连接核对换线结果。需要重试时，可以只断开一条旧连接。
 - **按需连接**　用临时 Chrome 试一条线路，选「系统代理」让 Safari 跟着走，或用「整机 TUN」覆盖终端和其他应用。
 
-**实时概览约占 61 MiB 内存**，含 sing-box。1.17 在 512 条本机空闲连接下测了 4 轮，隐藏窗口后均停止界面采样。[查看测试条件](docs/measurements.md)
+**实时概览每秒刷新一次，CPU 时间比上版少 67%。** 同一台 Mac 保持 512 条本机空闲连接，客户端和内核合计每秒消耗的 CPU 时间从 9.20 毫秒降至 3.02 毫秒，内存约 57 MiB。隐藏窗口就停止界面采样。[查看四轮实测](docs/measurements.md)
 
 ![拖动流量峰值、查看分流、切换并验证出口。15 秒离线示例。](docs/demo.gif)
 
@@ -33,16 +33,16 @@
 
 ## 性能对比
 
-在同一台 Mac 上，保持 512 条本机连接，SingBar 自带的内核比 Clash Verge Rev 自带的内核**少用 8.8 MiB 内存，约 23%**。Mihomo 读取连接列表更快，加密传输也略快。
+512 条连接，只有一条在下载。实时图表每次刷新还有必要重读另外 511 条吗？SingBar 1.19 第一次读取完整列表，之后只传新增、消失和流量变化的连接。更新中断时会自动重新读取完整列表。
 
-| 只测内核 | SingBar 1.16.0 的 sing-box | Clash Verge Rev 2.5.10 的 Mihomo |
-| --- | ---: | ---: |
-| 512 条连接时的内存占用 | 29.65 MiB | 38.45 MiB |
-| 读取连接列表耗时 | 2.627 ms | 0.985 ms |
-| 本机直连传输速度 | 5,902 MiB/s | 5,660 MiB/s |
-| 本机 Shadowsocks 加密传输速度 | 2,288 MiB/s | 2,400 MiB/s |
+| 本机监控接口 | SingBar 1.18 完整列表 | SingBar 1.19 增量更新 | Clash Verge Rev 2.5.10 的 Mihomo 完整列表 |
+| --- | ---: | ---: | ---: |
+| 一次响应的正文 | 185,362 字节 | 147 字节 | 348,689 字节 |
+| 读取耗时中位数 | 2.499 ms | 0.128 ms | 0.914 ms |
+| 读取耗时 P95 | 3.569 ms | 0.210 ms | 1.237 ms |
+| 内核内存 | 29.70 MiB | 24.30 MiB | 37.60 MiB |
 
-表中数据来自本机测试，无法推算两个桌面 App 的总占用或外网速度。另测 SingBar 自身，在 512 条空闲连接下打开连接列表，1.16 的客户端和内核合计消耗的 CPU 时间比 1.15 少 36%。[逐轮数据和复测方法](docs/measurements.md)
+表中只测内核，三列返回的数据量不同。另测 SingBar 的 SwiftUI 实时概览，连续 8 轮，从请求到离屏绘制完成的中位耗时由 26.64 降到 23.56 毫秒。实际下载速度仍取决于线路和服务器。[逐轮记录、复测脚本和传输测试](docs/measurements.md)
 
 ## 安装
 
@@ -54,7 +54,9 @@
 
 **Mac App Store 版已列入计划。** 整机代理还需适配 [Apple 的沙盒要求](https://developer.apple.com/app-store/review/guidelines/#software-requirements)。目前尚未送审，上架时间未定。
 
-升级前先断开并退出旧版，再替换原位置的 App。源码安装通常在 `~/Applications`，请避免保留两个副本。订阅保存在应用之外。使用整机服务时，可在「订阅与设置」中检查和更新服务。
+升级前先断开并退出旧版，再替换原位置的 App。源码安装通常在 `~/Applications`，请避免保留两个副本。订阅保存在应用之外。
+
+**已安装过整机服务？** 旧服务可以继续用，日常重连无需授权。要让「系统代理」和「整机 TUN」也用上增量监控，断开后在「订阅与设置」点一次「升级整机服务」，由 macOS 确认。用「仅本机端口」直接使用新安装包里的内核即可。
 
 ### 首次使用
 
@@ -188,4 +190,4 @@ make bench      # 在合成连接上测量解析、汇总、搜索与选中耗�
 
 Copyright © 2026 Mereithhh and SingBar contributors. SingBar 以 [GNU GPL 第 3 版或任意后续版本](LICENSE)（`GPL-3.0-or-later`）发布，不提供担保。
 
-SingBar 与 SagerNet 无隶属或官方合作关系。DMG 包含未修改的 sing-box 1.14.9 独立可执行文件，适用其[上游许可证及名称条款](https://github.com/SagerNet/sing-box/blob/v1.14.9/LICENSE)。内核及依赖源码见同版发布页的 `SingBar-core-source.zip`。
+SingBar 与 SagerNet 无隶属或官方合作关系。DMG 中的 SingBarCore 基于 sing-box 1.14.9 独立构建，修改了命令行名称和实时监控接口。路由、转发和 DNS 沿用上游实现。[查看改动与构建方法](tools/dist/README.md) · [上游许可证及名称条款](https://github.com/SagerNet/sing-box/blob/v1.14.9/LICENSE)。内核、改动和依赖源码见同版发布页的 `SingBar-core-source.zip`。使用原版内核构建时，界面会继续读取完整连接列表。

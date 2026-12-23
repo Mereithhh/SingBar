@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 
-HELPERS = ("SingTunnel", "SingWatch", "sing-box")
+HELPERS = ("SingTunnel", "SingWatch", "SingBarCore")
 ARCHES = ("arm64", "x86_64")
 
 

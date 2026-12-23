@@ -11,7 +11,7 @@ os.umask(0o077)
 root = Path(__file__).resolve().parents[1]
 build = Path(os.environ.get('SINGBAR_BUILD',root/'build'))
 tmp = Path(os.environ.get('SINGBAR_TMP',build/'tests'))
-core = (Path(sys.argv[1]).resolve() if len(sys.argv)>1 else build/'SingBar.app')/'Contents/Helpers/sing-box'
+core = (Path(sys.argv[1]).resolve() if len(sys.argv)>1 else build/'SingBar.app')/'Contents/Helpers/SingBarCore'
 mihomo = Path('/Applications/Clash Verge.app/Contents/MacOS/verge-mihomo')
 host = '127.0.0.1'
 method = 'aes-128-gcm'

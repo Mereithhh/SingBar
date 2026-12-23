@@ -17,7 +17,7 @@ for flag in "$@"; do
             git archive v1.7.1 Sources Helper | tar -x -C "$root"
             flags+=(-D LEGACY_TABLE)
             ;;
-        --baseline-1.9.1|--baseline-1.10.0|--baseline-1.13.0|--baseline-1.15.0)
+        --baseline-1.9.1|--baseline-1.10.0|--baseline-1.13.0|--baseline-1.15.0|--baseline-1.18.0)
             version="${flag#--baseline-}"
             root="$tmp/reference-$version"
             mkdir -p "$root"
@@ -29,10 +29,11 @@ for flag in "$@"; do
         --live) flags+=(-D RENDER); live=1 ;;
         --idle) source=Tests/IdleBench.swift; live=2 ;;
         --render) flags+=(-D RENDER) ;;
-        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0 | --baseline-1.13.0 | --baseline-1.15.0] [--core] [--lookup] [--varied] [--render | --live | --idle]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0 | --baseline-1.13.0 | --baseline-1.15.0 | --baseline-1.18.0] [--core] [--lookup] [--varied] [--render | --live | --idle]" >&2; exit 2 ;;
     esac
 done
 files=()
+if [[ ! -f "$root/Sources/LiveSample.swift" ]]; then flags+=(-D LEGACY_LIVE); fi
 for f in "$root"/Sources/*.swift; do
     [[ "$f" == */App.swift || "$f" == */Migration.swift ]] || files+=("$f")
 done

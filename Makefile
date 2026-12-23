@@ -11,6 +11,7 @@ test: all
 	/usr/bin/ruby --disable-gems Tests/portable.rb
 	python3 -B Tests/installer.py
 	python3 -B Tests/datagrams.py
+	python3 -B Tests/monitor.py
 	bash Tests/replay.sh
 preview: all
 	bash Tests/preview.sh

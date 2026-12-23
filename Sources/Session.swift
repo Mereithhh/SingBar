@@ -30,6 +30,10 @@ struct Controller {
     }
     func request(_ path: String, _ method: String = "GET", body: JSON? = nil,
                  query: [URLQueryItem] = [], timeout: Double = 2) async throws -> Data {
+        try await response(path,method,body:body,query:query,timeout:timeout).0
+    }
+    func response(_ path:String, _ method:String = "GET", body:JSON? = nil,
+                  query:[URLQueryItem], timeout:Double) async throws -> (Data,HTTPURLResponse) {
         var parts = URLComponents()
         parts.scheme = "http"
         parts.host = "127.0.0.1"
@@ -45,8 +49,9 @@ struct Controller {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (bytes, response) = try await Self.http.data(for: req)
-        try require((response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } == true, "内核拒绝请求")
-        return bytes
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode)
+        else { throw Failure("内核拒绝请求") }
+        return (bytes,http)
     }
 
     func proxies() async throws -> [String: JSON] {

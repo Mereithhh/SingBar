@@ -38,7 +38,7 @@
       <p class="kind">Mac 原生 SwiftUI 客户端 · 内置 sing-box</p>
       <h1 id="headline">按应用看网速<br><span>按连接查分流</span></h1>
       <p class="intro">粘贴常用的 Clash 订阅，先看转换结果再保存。拖动实时流量曲线，就能查到当时哪个应用占了带宽、走了哪个节点。</p>
-      <a class="memory" href="#compare"><strong>内存约 61 MiB</strong> 实时概览含内核 · 512 条空闲连接 <span aria-hidden="true">↓</span></a>
+      <a class="memory" href="#compare"><strong>内存约 57 MiB</strong> 实时概览含内核 · 512 条空闲连接 <span aria-hidden="true">↓</span></a>
       <div class="actions">
         <a class="cta" href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 16v4h18v-4"/></svg>
@@ -104,18 +104,19 @@
         </div>
       </div>
       <h3 class="bench-title">同一台 Mac 上的实测</h3>
-      <p class="bench-intro">保持 512 条本机空闲连接，SingBar 1.17 的实时概览和内核合计约占 <strong>61 MiB</strong> 内存。隐藏窗口后，四轮测试都停止了界面采样。下表单独比较 SingBar 1.16 和 Clash Verge Rev 2.5.10 的内核。</p>
+      <p class="bench-intro">保持 512 条空闲连接，实时图表每秒刷新一次。相比 1.18，SingBar 1.19 的客户端和内核合计<strong>少用 67% 的 CPU 时间</strong>，从每秒 9.20 毫秒降至 3.02 毫秒。</p>
+      <p>让其中一条连接开始下载，另外 511 条保持空闲。SingBar 读过一次完整列表后，每秒只需更新那条正在下载的连接。</p>
       <table>
-        <caption>内核性能对比</caption>
-        <thead><tr><th scope="col">测试项目</th><th scope="col">SingBar<br><small>sing-box</small></th><th scope="col">Clash Verge<span> Rev</span><br><small>Mihomo</small></th></tr></thead>
+        <caption>本机监控接口对比</caption>
+        <thead><tr><th scope="col">测试项目</th><th scope="col">SingBar<br><small>增量更新</small></th><th scope="col">Clash Verge<span> Rev</span><br><small>完整列表</small></th></tr></thead>
         <tbody>
-          <tr><th scope="row">512 条连接时的内存占用</th><td>29.65 MiB</td><td>38.45 MiB</td></tr>
-          <tr><th scope="row">读取连接列表耗时</th><td>2.627 ms</td><td>0.985 ms</td></tr>
-          <tr><th scope="row">本机直连传输速度</th><td>5,902 MiB/s</td><td>5,660 MiB/s</td></tr>
-          <tr><th scope="row">本机 Shadowsocks 加密传输速度</th><td>2,288 MiB/s</td><td>2,400 MiB/s</td></tr>
+          <tr><th scope="row">响应正文</th><td>147 B</td><td>348,689 B</td></tr>
+          <tr><th scope="row">读取耗时中位数</th><td>0.128 ms</td><td>0.914 ms</td></tr>
+          <tr><th scope="row">读取耗时 P95</th><td>0.210 ms</td><td>1.237 ms</td></tr>
+          <tr><th scope="row">内核内存</th><td>24.30 MiB</td><td>37.60 MiB</td></tr>
         </tbody>
       </table>
-      <p>这组测试里，SingBar 的内核在 512 条连接下少用约 <strong>23% 内存</strong>。Clash Verge Rev 的内核读取连接列表更快，加密传输也略快。表中数据只测了内核，不能用来估算两款 App 的总占用或外网下载速度。</p>
+      <p>这组测试只比较 SingBar 1.19 的 SingBarCore 和 Clash Verge Rev 2.5.10 的 Mihomo。两种接口返回的数据量不同，表中耗时只算到读完响应，无法推算两款 App 的总占用和外网速度。</p>
       <a class="method" href="https://github.com/Mereithhh/SingBar/blob/main/docs/measurements.md">查看数据和测试方法 ↗</a>
     </div>
   </section>
@@ -148,6 +149,10 @@
         <p>已有窗口保持原设置。装有 Google Chrome 时，可点「实时概览 → 打开临时 Chrome」，在新的无痕窗口按 ⌘L 输入网址。它使用独立的临时资料目录。断开时会请求关闭这个窗口，请先保存工作。下载的文件会保留。</p>
         <p>默认的「仅本机端口」只提供本机代理。想让 Safari 自动走代理，先断开，点左下角选「系统代理」再连接。它只接入遵循 macOS 设置的 HTTP 和 HTTPS 请求，断开自动撤销，已有代理或自动配置时会提示。</p>
         <p>需要终端、UDP 或内网短名时，先退出其他隧道客户端，再选「整机 TUN」。首次安装或升级服务需管理员确认，日常连接复用授权。</p>
+      </details>
+      <details>
+        <summary>升级后要重新导入订阅或反复授权吗？</summary>
+        <p>订阅会保留。先断开并退出旧版，再用新版覆盖原来的 App。仅本机端口会直接使用新版内核。旧整机服务也能继续连接，想降低实时监控的开销，可在「订阅与设置」点「升级整机服务」。升级时确认一次，日常重连无需重复授权。</p>
       </details>
       <details>
         <summary>能直接用主机名连接内网设备吗？</summary>

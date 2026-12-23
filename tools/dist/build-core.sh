@@ -21,13 +21,16 @@ echo "0ab5b568826632ee4e38354b269bf30d6737ac20639c48da03d4bc8c191beef3  core.tar
 tar xzf core.tar.gz
 cd "sing-box-$version"
 go version
+python3 "$here/overlay.py" "$out/overlay"
+overlay="$out/overlay/overlay.json"
+go test -mod=readonly -trimpath -overlay "$overlay" -tags "$tags" -run '^TestSingBar' ./experimental/clashapi
 for arch in arm64 amd64; do
     export GOARCH=$arch
-    go build -mod=readonly -buildvcs=false -trimpath -tags "$tags" -ldflags "$flags" -o "$out/sing-box-$arch" ./cmd/sing-box
-    go list -mod=readonly -deps -tags "$tags" -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}}@{{.Module.Version}}{{end}}{{end}}' ./cmd/sing-box > "$out/list-$arch"
+    go build -mod=readonly -buildvcs=false -trimpath -overlay "$overlay" -tags "$tags" -ldflags "$flags" -o "$out/SingBarCore-$arch" ./cmd/sing-box
+    go list -mod=readonly -deps -overlay "$overlay" -tags "$tags" -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}}@{{.Module.Version}}{{end}}{{end}}' ./cmd/sing-box > "$out/list-$arch"
 done
-lipo -create "$out/sing-box-arm64" "$out/sing-box-amd64" -output "$out/sing-box"
-codesign --force --sign - "$out/sing-box"
+lipo -create "$out/SingBarCore-arm64" "$out/SingBarCore-amd64" -output "$out/SingBarCore"
+codesign --force --sign - "$out/SingBarCore"
 cp LICENSE "$out/sing-box-LICENSE"
 if [[ ! -f "$here/core.tar.gz" ]]; then
     LC_ALL=C sort -u "$out/list-arm64" "$out/list-amd64" | grep . | xargs go mod download -json > "$out/modules.json"

@@ -3,7 +3,7 @@ require 'tmpdir'
 require 'stringio'
 require_relative '../tools/sync'
 File.umask(0077)
-core = ENV.fetch('SINGBOX_BIN') { File.join(ENV.fetch('SINGBAR_BUILD','build'),'SingBar.app/Contents/Helpers/sing-box') }
+core = ENV.fetch('SINGBOX_BIN') { File.join(ENV.fetch('SINGBAR_BUILD','build'),'SingBar.app/Contents/Helpers/SingBarCore') }
 core = File.expand_path(core)
 abort 'Build SingBar first' unless File.executable?(core)
 

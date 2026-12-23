@@ -1,5 +1,72 @@
 # 实测记录 / Measurements
 
+## 1.19.0 实时监控的开销
+
+**512 条空闲连接下，打开实时概览，客户端和内核合计每秒消耗的 CPU 时间从 9.20 毫秒降到 3.02 毫秒，减少 67%。** 内存从 61.5 MiB 到 56.6 MiB。旧版和新版都约每秒采样一次。最小化或关窗后，四轮都停止了界面采样，代理继续运行。
+
+打开实时页面，SingBar 先读取完整连接列表。后续每次只传新增和消失的连接、字节数有变化的连接以及累计总量。身份验证仍走原来的本机接口，没有新增监听端口或后台进程。若丢失响应、重新识别应用或活动连接超过 8,192 条，会重新读取完整列表。旧整机服务和原版内核仍支持完整采样。
+
+### 空闲时的 CPU 和内存
+
+同一台 Apple 芯片 Mac，保持 512 个本机 HTTP CONNECT 连接，不传数据。每版 4 轮，交替先后顺序，每页约 6 秒。SwiftUI 窗口在后台挂载并模拟可见，CPU 单位为两进程合计每秒消耗的毫秒数，内存为该页测量结束时两进程物理占用的合计。先合计，再取各轮中位数。[逐轮结果](benchmarks-1.19.csv)
+
+| 页面 | 1.18.0 | 1.19.0 | 变化 |
+| --- | ---: | ---: | ---: |
+| 实时概览 CPU 时间（ms/s） | 9.20 | 3.02 | -67.2% |
+| 应用排行 CPU 时间（ms/s） | 8.45 | 2.88 | -65.9% |
+| 连接列表 CPU 时间（ms/s） | 6.71 | 1.51 | -77.5% |
+| 实时概览内存（MiB） | 61.5 | 56.6 | -7.8% |
+| 应用排行内存（MiB） | 64.1 | 60.7 | -5.3% |
+| 连接列表内存（MiB） | 70.6 | 67.5 | -4.4% |
+
+### 边下载边看图表
+
+每轮 512 条连接中一条在每次采样前下载 8 KiB，预热 4 次，再测 32 次。计时从发出控制请求开始，第一项到读完并还原列表为止，第二项还包括计算速率、更新界面和离屏绘制整个概览。P95 表示约 95% 的样本耗时不超过此值。对各轮中位数和 P95 分别取中位数。前期测试遇到其他程序占用 CPU，另做了 8 轮连续交替测试，保留两组数据。[四轮记录](benchmarks-1.19.csv) · [连续八轮记录](benchmarks-1.19-live.csv)
+
+| 耗时（ms） | 1.18.0 | 1.19.0 | 变化 |
+| --- | ---: | ---: | ---: |
+| 4 轮 · 取数和解析 | 3.452 | 0.780 | -77.4% |
+| 4 轮 · 取数和解析 P95 | 5.126 | 0.990 | -80.7% |
+| 4 轮 · 到绘制完成 | 26.465 | 23.602 | -10.8% |
+| 4 轮 · 到绘制完成 P95 | 28.820 | 24.568 | -14.8% |
+| 8 轮 · 取数和解析 | 3.462 | 0.742 | -78.6% |
+| 8 轮 · 取数和解析 P95 | 4.607 | 0.888 | -80.7% |
+| 8 轮 · 到绘制完成 | 26.636 | 23.556 | -11.6% |
+| 8 轮 · 到绘制完成 P95 | 29.421 | 25.505 | -13.3% |
+
+### 每次刷新要传多少数据
+
+保持 512 条连接，其中一条下载时，每次响应正文的中位数从 1.18 的 185,362 字节降至 1.19 的 147 字节，约为原来的 1/1261。这是内核与界面之间的本机数据量，不含 HTTP 头。用户下载的文件大小和实际代理流量不变。设备空闲、连接频繁变动或同时有很多条下载时，结果会不同。
+
+下表只测内核。对比 SingBar 1.18 自带的 sing-box 1.14.9、1.19 自带的 SingBarCore 和 Clash Verge Rev 2.5.10 自带的 Mihomo 1.19.33。同一台 Mac，测试实例不开 TUN 和进程查询，保持本机连接，非零组每次先下载 8 KiB。每组 4 轮，轮换先后顺序，3 次按秒采样检查后再连续采样 64 次。请求耗时到读完响应为止，CPU 时间还包括内核转发当次数据。进程 CPU 由系统累计值差计算，短测试有量化误差。无连接组可以看出固定开销。Mihomo 和 1.18 走完整列表接口，1.19 测的是已经有初始列表的后续增量。结果不能推算两款桌面客户端的帧率、耗电或互联网速度。[逐轮记录](benchmarks-1.19-control.csv)
+
+| 连接数 | 取数方式 | 正文（字节） | 中位数（ms） | P95（ms） | 每次 CPU（ms） | 内存（MiB） |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1.18 完整列表 | 70 | 0.119 | 0.196 | 0.000 | 11.80 |
+| 0 | 1.19 增量更新 | 89 | 0.106 | 0.164 | 0.000 | 11.65 |
+| 0 | Mihomo 完整列表 | 66 | 0.096 | 0.169 | 0.000 | 15.30 |
+| 64 | 1.18 完整列表 | 23,242 | 0.422 | 0.855 | 0.781 | 16.90 |
+| 64 | 1.19 增量更新 | 145 | 0.103 | 0.164 | 0.156 | 14.30 |
+| 64 | Mihomo 完整列表 | 43,652 | 0.197 | 0.372 | 0.313 | 19.65 |
+| 512 | 1.18 完整列表 | 185,362 | 2.499 | 3.569 | 5.312 | 29.70 |
+| 512 | 1.19 增量更新 | 147 | 0.128 | 0.210 | 0.156 | 24.30 |
+| 512 | Mihomo 完整列表 | 348,689 | 0.914 | 1.237 | 1.562 | 37.60 |
+
+### 复测
+
+在包含 `v1.18.0` 标签的 1.19 源码仓库里执行。先将两版 App 放到各自的独立目录。对比 Mihomo 时需安装 Clash Verge Rev，否则去掉最后一条命令中的 `SINGBAR_COMPARE_MIHOMO=1`。测试只用随机本机端口和临时配置。
+
+```bash
+export SINGBAR_BASE_CORE="$HOME/Bench/1.18/SingBar.app/Contents/Helpers/sing-box"
+export APP="$HOME/Bench/1.19/SingBar.app"
+export SINGBOX_BIN="$APP/Contents/Helpers/SingBarCore"
+bash Tests/compare-live.sh
+SINGBAR_EXPECT_INCREMENTAL=1 python3 -B Tests/monitor.py "$APP"
+SINGBAR_COMPARE_MIHOMO=1 python3 -B Tests/control.py "$APP"
+```
+
+完整连接列表和增量表都使用本机令牌认证。另测连续双向传输，256 次采样的连接计数均与上下行总量一致。测试还覆盖零字节连接替换、丢失更新后重建、切换出口、只关闭指定连接，以及 5 MiB 下载结束后速率归零。两次采样之间完成的短连接可能只计入总流量。
+
 ## 1.17.0 的实时概览占多少内存？
 
 **客户端与内核合计约 61 MiB。** 在 Apple 芯片 Mac 上，用 sing-box 1.14.9 保持 512 条本机 HTTP CONNECT 连接，不传输数据。实时概览 4 轮的合计物理内存占用为 61.4、60.9、59.9、62.2 MiB，中位数为 61.15 MiB。
@@ -71,7 +138,9 @@ python3 -B Tests/forward.py /Applications/SingBar.app
 在包含 `v1.15.0` 标签的 Git 工作树内复测。按实际安装位置设置内核路径。下列命令各执行一轮，默认空闲测试还会覆盖 0 条连接。
 
 ```bash
-export SINGBOX_BIN="/Applications/SingBar.app/Contents/Helpers/sing-box"
+helpers="/Applications/SingBar.app/Contents/Helpers"
+export SINGBOX_BIN="$helpers/sing-box"
+test -x "$SINGBOX_BIN" || export SINGBOX_BIN="$helpers/SingBarCore"
 bash Tests/bench-ui.sh --baseline-1.15.0 --idle
 bash Tests/bench-ui.sh --idle
 bash Tests/bench-ui.sh --baseline-1.15.0 --live
@@ -129,7 +198,9 @@ python3 -B Tests/browser.py ~/Applications/SingBar.app --window
 在含 `v1.13.0` 标签的 Git 仓库根目录运行以下命令可复测一轮。内核路径按安装位置调整。
 
 ```bash
-export SINGBOX_BIN="$HOME/Applications/SingBar.app/Contents/Helpers/sing-box"
+helpers="$HOME/Applications/SingBar.app/Contents/Helpers"
+export SINGBOX_BIN="$helpers/sing-box"
+test -x "$SINGBOX_BIN" || export SINGBOX_BIN="$helpers/SingBarCore"
 bash Tests/bench-ui.sh --baseline-1.13.0 --core --lookup
 bash Tests/bench-ui.sh --core --lookup
 bash Tests/bench-ui.sh --baseline-1.13.0 --core --lookup --varied

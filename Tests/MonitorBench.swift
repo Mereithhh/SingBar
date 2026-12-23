@@ -188,6 +188,10 @@ import SwiftUI
         host.frame = NSRect(x:0,y:0,width:1100,height:706)
         let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)!
         var fetch = [Double](), full = [Double]()
+#if !LEGACY_TABLE && !LEGACY_LIVE
+        var cursor:String?
+        var increments = 0, transferred = 0
+#endif
         for i in 0..<36 {
             print("sample")
             fflush(stdout)
@@ -195,8 +199,16 @@ import SwiftUI
             let t = DispatchTime.now().uptimeNanoseconds
 #if LEGACY_TABLE
             let (frame,_) = try await api.frame()
-#else
+#elseif LEGACY_LIVE
             let frame = try await api.frame()
+#else
+            let step = try await api.liveSample(since:cursor,previous:dash.traffic.current)
+            cursor = step.cursor
+            let frame = step.frame
+            if i >= 4 {
+                if step.incremental { increments += 1 }
+                transferred += step.responseBytes
+            }
 #endif
             let parsed = DispatchTime.now().uptimeNanoseconds
             precondition(frame.rows.count == count)
@@ -212,6 +224,9 @@ import SwiftUI
             }
         }
         precondition(dash.traffic.totals.down > 0 && !dash.contributors.isEmpty)
+#if !LEGACY_TABLE && !LEGACY_LIVE
+        print("incremental=\(increments)/32 mean_body_bytes=\(transferred / 32)")
+#endif
         func result(_ times:[Double]) -> String {
             let a = times.sorted()
             return String(format:"%.3f/%.3f",a[a.count/2],a[Int(Double(a.count)*0.95)])

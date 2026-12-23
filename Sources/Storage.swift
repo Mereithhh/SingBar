@@ -153,7 +153,7 @@ struct Store {
     }
     let root: URL
     let bin: URL
-    var core: URL { bin.appendingPathComponent("Helpers/sing-box") }
+    var core: URL { bin.appendingPathComponent("Helpers/SingBarCore") }
     var watch: URL { bin.appendingPathComponent("Helpers/SingWatch") }
     var sync: URL { bin.appendingPathComponent("Resources/sync.rb") }
     var indexURL: URL { root.appendingPathComponent("index.json") }

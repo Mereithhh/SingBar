@@ -12,6 +12,11 @@ enum Tunnel {
     // upgrade. Proxy capability needs a separate root-owned marker.
     static let revision = "2"
     static var installed: Bool { installedRevision != nil }
+    // Older helpers keep serving full snapshots. Switching to the new
+    // monitoring engine is optional and never prompts on a reconnect.
+    static var currentEngine: Bool {
+        FileManager.default.isExecutableFile(atPath:directory + "/SingBarCore")
+    }
     static var supportsSystemProxy: Bool {
         guard installedRevision == revision,
               let attr = try? FileManager.default.attributesOfItem(atPath:directory + "/proxy-v1"),

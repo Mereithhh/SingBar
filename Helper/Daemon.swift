@@ -75,7 +75,7 @@ import SystemConfiguration
         try TunnelMessage.check(ready == Data([1]))
         let core = Process()
         core.currentDirectoryURL = dir
-        core.executableURL = URL(fileURLWithPath:base+"/sing-box")
+        core.executableURL = URL(fileURLWithPath:base+"/SingBarCore")
         core.arguments = ["run","-c","config.json"]
         core.standardInput = FileHandle.nullDevice
         core.standardOutput = FileHandle.nullDevice

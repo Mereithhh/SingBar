@@ -23,7 +23,7 @@ for file in app.rglob("*"):
         assert os.fsencode(Path.home()) + b"/" not in data, file
 for name in ("LICENSE","sing-box-LICENSE","ThirdPartyNotices.txt","sync.rb","node_links.rb","portable.rb","rule_files.rb"):
     assert (contents / "Resources" / name).stat().st_size > 100
-for name in ("MacOS/SingBar", "Helpers/SingTunnel", "Helpers/SingWatch", "Helpers/sing-box"):
+for name in ("MacOS/SingBar", "Helpers/SingTunnel", "Helpers/SingWatch", "Helpers/SingBarCore"):
     binary = contents / name
     assert binary.stat().st_mode & 0o111 == 0o111
     assert set(read("lipo","-archs",binary).split()) == {"arm64","x86_64"}

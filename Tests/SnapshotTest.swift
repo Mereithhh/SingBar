@@ -1,6 +1,34 @@
 import Foundation
 
 extension ReplayTest {
+    static func incrementalSnapshots() throws {
+        let now = Date()
+        let zero:JSON = ["id":"empty","start":"stable","metadata":["host":"unused.example"]]
+        let kept:JSON = ["id":"long","start":"stable","metadata":["host":"live.example"],"download":35]
+        let prior = try frame(now,[zero,kept],35)
+        let added:JSON = ["id":"new","start":"new","metadata":["host":"replacement.example"],"chains":["direct"]]
+        let good:JSON = ["changes":["long":[70,0]],"removed":["empty"],"connections":[added],
+                         "count":2,"downloadTotal":70,"uploadTotal":35]
+        func apply(_ object:JSON) throws -> Frame {
+            let data = try JSONSerialization.data(withJSONObject:object)
+            return try JSONDecoder().decode(LiveSample.Changes.self,from:data)
+                .apply(to:prior.rows,directTags:nil,at:now.addingTimeInterval(1))
+        }
+        var traffic = Traffic()
+        traffic.append(prior)
+        traffic.append(try apply(good))
+        precondition(traffic.recent.map(\.id) == ["empty"] && traffic.current.map(\.id) == ["long","new"])
+        precondition(traffic.current[0].rate?.down == 35 && traffic.current[1].direct && traffic.rate?.down == 35)
+        for bad:JSON in [["changes":["unknown":[1,2]]],["removed":["long"]],["removed":["absent"]],
+                         ["connections":[zero]],["changes":["long":[-1,2]]],["count":3],
+                         ["changes":["long":[23]]],["changes":["long":[1,2,3]]]] {
+            precondition((try? apply(good.merging(bad) { _,new in new })) == nil)
+        }
+        let transient = try apply(["connections":[],"removed":[],"changes":JSON(),"count":2,
+                                   "downloadTotal":835,"uploadTotal":0])
+        precondition(transient.rows.count == 2 && transient.totals.down == 835)
+        print("incremental: zero-byte replacement, changed counters, short-flow totals and invalid patches OK")
+    }
     // Compare the live path with the original decoder, including rejection.
     @discardableResult
     static func compareSnapshot(_ bytes:Data,tags:Set<String>? = nil) -> Frame? {

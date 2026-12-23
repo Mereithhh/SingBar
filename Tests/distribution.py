@@ -73,7 +73,7 @@ class Distribution(unittest.TestCase):
             signing.sign_app(app, FINGERPRINT, TEAM)
             calls = [c.args for c in run.call_args_list if "--sign" in c.args]
             self.assertEqual([args[-1] for args in calls],
-                             [helpers / "SingTunnel", helpers / "SingWatch", helpers / "sing-box", app])
+                             [helpers / "SingTunnel", helpers / "SingWatch", helpers / "SingBarCore", app])
             self.assertTrue(all("runtime" in args and "--timestamp" in args for args in calls))
             self.assertEqual(read.call_count, 8)
             (helpers / "unknown").touch()

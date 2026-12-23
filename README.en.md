@@ -13,7 +13,7 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 - Inspect the matching rule and actual exit. Switch nodes without forcing existing downloads to reconnect. Check the next matching connection or close just one old connection.
 - Try a subscription in an isolated Chrome window before enabling system-wide routing.
 
-The live overview and bundled core used **about 61 MiB combined** with 512 idle loopback connections in four runs on 1.17. UI sampling stopped when the window was hidden.
+**The live overview used 67% less CPU time than 1.18** while still refreshing once a second. With 512 idle loopback connections, the app and core together went from 9.20 to 3.02 ms of CPU time per second and used about 57 MiB of memory. Hiding the window stops UI sampling. [See the four runs](docs/measurements.md)
 
 ![Inspect a spike, switch routes and verify a new connection using synthetic data](docs/demo.gif)
 
@@ -26,16 +26,16 @@ The live overview and bundled core used **about 61 MiB combined** with 512 idle 
 
 ## Performance
 
-On the same Mac with 512 loopback connections, SingBar's bundled core used **23% less memory**. Mihomo returned the connection list faster and had slightly higher encrypted throughput.
+With one download and 511 idle connections, SingBar 1.19 reads the whole list once. Each refresh then includes only new connections, closed IDs and updated counters. If the app misses an update, it fetches a fresh full list.
 
-| Standalone core tests | SingBar 1.16.0 · sing-box | Clash Verge Rev 2.5.10 · Mihomo |
-| --- | ---: | ---: |
-| Memory with 512 connections | 29.65 MiB | 38.45 MiB |
-| Read connection list | 2.627 ms | 0.985 ms |
-| Direct loopback throughput | 5,902 MiB/s | 5,660 MiB/s |
-| Shadowsocks loopback throughput | 2,288 MiB/s | 2,400 MiB/s |
+| Loopback control API | SingBar 1.18 full list | SingBar 1.19 updates | Clash Verge Rev 2.5.10 · Mihomo full list |
+| --- | ---: | ---: | ---: |
+| Response body | 185,362 bytes | 147 bytes | 348,689 bytes |
+| Median read time | 2.499 ms | 0.128 ms | 0.914 ms |
+| P95 read time | 3.569 ms | 0.210 ms | 1.237 ms |
+| Core memory | 29.70 MiB | 24.30 MiB | 37.60 MiB |
 
-The table excludes both desktop interfaces. Internet speeds depend on the network and server. With 512 idle connections in the list, SingBar 1.16 used 36% less combined client and core CPU time than 1.15. [Measurements and methods](docs/measurements.md)
+These are core-only readings with different payloads. In a separate eight-round SwiftUI test, median time from request through offscreen drawing fell from 26.64 to 23.56 ms. Internet download speed still depends on the server and network. [Results, scripts and throughput tests](docs/measurements.md)
 
 ## Install
 
@@ -44,7 +44,7 @@ The table excludes both desktop interfaces. Internet speeds depend on the networ
 
 A Mac App Store edition is planned. System-wide routing needs work to meet [Apple’s sandbox requirements](https://developer.apple.com/app-store/review/guidelines/#software-requirements). We have no submission or release date yet.
 
-To upgrade, disconnect and quit the old version, then replace the app in its original location. Source builds normally live in `~/Applications`. Profiles are stored separately. Check the installed TUN service for updates in Settings.
+To upgrade, disconnect and quit the old version, then replace the app in its original location. Source builds normally live in `~/Applications`. Profiles are stored separately. Older helpers continue to provide full connection snapshots. For incremental monitoring in system proxy or TUN mode, disconnect and choose **订阅与设置 → 升级整机服务** once. This upgrade requires administrator consent. Routine reconnects do not. Local mode uses the bundled engine immediately.
 
 ![First run, with local proxy selected](docs/welcome.png)
 
@@ -129,4 +129,4 @@ With recent Xcode Command Line Tools, run `make setup` in the client source dire
 
 `make test` runs local conversion, loopback relay and live chart tests with Python 3. No subscription or elevation is required. Keep ports 17897 and 19098 free. Use `make preview` for synthetic screenshots and `make bench` for the UI data pipeline benchmark.
 
-Copyright © 2026 Mereithhh and SingBar contributors. [GNU GPL version 3 or later](LICENSE), without warranty. SingBar is independent of SagerNet. The DMG includes an unmodified standalone sing-box 1.14.9 executable under its [own license and naming terms](https://github.com/SagerNet/sing-box/blob/v1.14.9/LICENSE). The matching core and module sources are in `SingBar-core-source.zip` on the release page.
+Copyright © 2026 Mereithhh and SingBar contributors. [GNU GPL version 3 or later](LICENSE), without warranty. SingBar is independent of SagerNet. The DMG includes SingBarCore, an independent build based on sing-box 1.14.9 under its [own license and naming terms](https://github.com/SagerNet/sing-box/blob/v1.14.9/LICENSE). The [build overlay](tools/dist/README.md) changes the CLI name and adds opt-in incremental monitoring. Routing, forwarding and DNS use the upstream implementation. See `SingBar-core-source.zip` for the matching engine, modifications and module sources. Builds using the standard engine continue to read full connection snapshots.

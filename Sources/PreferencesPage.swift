@@ -37,7 +37,7 @@ struct PreferencesPage: View {
                         Label("整机服务",systemImage:"lock.shield").font(.headline)
                         Spacer()
                         Text(model.serviceReady ? "已就绪" : model.serviceInstalled ? "待修复" : "未安装").captionLabel()
-                        if !model.serviceReady || !model.proxySupported {
+                        if !model.serviceReady || !model.proxySupported || !Tunnel.currentEngine {
                             Button(model.serviceReady ? "升级整机服务" : model.serviceInstalled ? "修复" : "一次性授权安装") { model.manageService() }
                                 .disabled(model.managingService || (model.phase != .off && !model.joined))
                         }
@@ -46,7 +46,9 @@ struct PreferencesPage: View {
                                 .disabled(model.managingService || model.phase != .off)
                         }
                     }
-                    Text("系统代理和整机 TUN 共用此服务。安装或升级需管理员批准，日常连接和断开无需重复授权。")
+                    Text(model.serviceReady && model.proxySupported && !Tunnel.currentEngine
+                         ? "当前服务可继续使用。断开后可选升级，减少实时监控开销。升级需管理员确认一次。"
+                         : "系统代理和整机 TUN 共用此服务。安装或升级需管理员批准，日常连接和断开无需重复授权。")
                         .foregroundStyle(.secondary)
                 }.padding(18).frame(maxWidth:.infinity,alignment:.leading).panelSurface()
                 VStack(alignment:.leading,spacing:10) {
