@@ -16,7 +16,7 @@ SingBar 是独立开发的 macOS 原生菜单栏客户端，使用 [sing-box](ht
 
 ```sh
 brew install sing-box
-git clone --depth 1 --branch v1.7.0 https://github.com/Mereithhh/SingBar.git
+git clone --depth 1 --branch v1.7.1 https://github.com/Mereithhh/SingBar.git
 make -C SingBar install
 ```
 
@@ -52,6 +52,8 @@ make -C SingBar install
 | Clash YAML | 内嵌节点，select、url-test、fallback，常用域名、IP、端口、网络和 MATCH 规则 |
 | sing-box JSON | 受支持的出站、选择器、延迟组和基础路由。使用本地生成的入站、控制接口与 DNS |
 | 同源双格式 | 高级选项，适用于同一个地址能分别返回 Clash 与 sing-box 配置的服务。会检查节点、分组与分流一致性 |
+
+自动识别遇到带顺序故障切换和复杂地理或组合规则的兼容 Clash 订阅时，会向同一主机、端口和路径请求配套的 sing-box JSON。两份配置校验一致后记住该模式。单独的文本和文件不会触发这个请求。
 
 通用导入使用系统 DNS，测速目标为 `www.gstatic.com/generate_204`。不支持完整 Mihomo 配置、远程提供器、YAML 锚点、任意插件、自定义 DNS 或跳过证书验证。部分厂商扩展字段不会保留。先检查分流结果再决定是否迁移。
 

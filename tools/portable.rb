@@ -4,6 +4,7 @@ require_relative 'node_links'
 # A remote profile is data, not a ready-to-run program. Generate local inputs,
 # controller, DNS and route actions. Unsupported policy never silently disappears.
 class Portable
+  attr_reader :pair_candidate
   PROTOCOLS = %w[vless shadowsocks trojan vmess tuic hysteria2].freeze
   PROBE = 'https://www.gstatic.com/generate_204'
   KEYS = %w[type tag server server_port password uuid method security alter_id flow tls transport network
@@ -52,6 +53,14 @@ class Portable
       end
     end
     return if @only
+    # Reuse the first response when a provider can supply matching native
+    # rules. Never infer a second URL from fields inside the document.
+    if proxies.all? { |p| %w[ss vless].include?(p['type']) } &&
+       source['proxy-groups'].is_a?(Array) && source['proxy-groups'].any? { |g| g['type']=='fallback' } &&
+       source['rules'].is_a?(Array) && source['rules'].any? { |r| r.to_s.match?(/\A(?:GEOSITE|GEOIP|AND),/) } &&
+       !source['proxy-providers'] && !source['script'] && !source['sub-rules']
+      @pair_candidate = source
+    end
     policy_error if %w[proxy-providers rule-providers script sub-rules].any? { |k| source[k] && !source[k].empty? }
     policy_error unless source.fetch('mode','rule').to_s.downcase == 'rule'
     policy_error if source.dig('dns','enable') || !source.fetch('hosts',{}).empty?

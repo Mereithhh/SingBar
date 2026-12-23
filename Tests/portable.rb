@@ -100,3 +100,49 @@ Dir.mktmpdir('portable-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|
   raise unless meta['quota']['download']==34 && meta['refreshHours']==168 && !meta['local'] && source['mode']=='auto'
   puts 'subscription quota, expiry and interval clamp OK'
 end
+
+# A single subscription URL can return a native companion for advanced policy.
+Dir.mktmpdir('paired-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|
+  sub = Subscription.new(root,core)
+  requests = []
+  clash = {
+    'proxies'=>[{'type'=>'ss','name'=>'One','server'=>'192.0.2.1','port'=>443,'cipher'=>'aes-128-gcm','password'=>'example'}],
+    'proxy-groups'=>[{'name'=>'Choice','type'=>'select','proxies'=>['Ordered']},
+                     {'name'=>'Ordered','type'=>'fallback','proxies'=>['One']}],
+    'rules'=>['GEOIP,private,DIRECT','MATCH,Choice']
+  }
+  native = {
+    'dns'=>{'servers'=>[{'type'=>'local','tag'=>'system'}],'final'=>'system'},
+    'route'=>{'auto_detect_interface'=>true,'default_domain_resolver'=>'system','final'=>'Choice',
+              'rule_set'=>[],'rules'=>[{'clash_mode'=>'global','outbound'=>'Choice'},{'ip_is_private'=>true,'outbound'=>'DIRECT'}]},
+    'outbounds'=>[
+      {'type'=>'shadowsocks','tag'=>'One','server'=>'192.0.2.1','server_port'=>443,'method'=>'aes-128-gcm','password'=>'example'},
+      {'type'=>'selector','tag'=>'Choice','outbounds'=>['Ordered']},
+      {'type'=>'urltest','tag'=>'Ordered','outbounds'=>['One'],'url'=>'https://example.org/check'},
+      {'type'=>'direct','tag'=>'DIRECT'}]
+  }
+  sub.define_singleton_method(:download) do |uri,**_opts|
+    raise 'changed endpoint' unless [uri.scheme,uri.host,uri.port,uri.path]==['https','example.org',443,'/subscription']
+    params = URI.decode_www_form(uri.query.to_s).to_h
+    requests << params['format']
+    JSON.generate(params['format']=='singbox' ? native : clash)
+  end
+  url = 'https://example.org/subscription'
+  _,meta,source = verify(sub,url)
+  raise unless requests==[nil,'singbox'] && meta['format']=='双格式' && source['mode']=='pair' && meta['ruleCount']==2
+  requests.clear
+  native['route']['final'] = 'DIRECT'
+  begin
+    verify(sub,url)
+    abort 'accepted mismatched companion'
+  rescue SyncError
+    raise unless requests==[nil,'singbox']
+  end
+  requests.clear
+  verify(sub,url,'nodes')
+  raise unless requests==[nil]
+  requests.clear
+  reject(JSON.generate(clash))
+  raise unless requests.empty?
+  puts 'same-origin automatic pair, two requests only, rejected mismatch and explicit nodes-only OK'
+end

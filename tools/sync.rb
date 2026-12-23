@@ -126,13 +126,13 @@ class Subscription
     @interval = response['profile-update-interval'].to_i.clamp(1,168) if response['profile-update-interval'].to_s.match?(/\A\d{1,3}\z/)
   end
 
-  def fetch_pair(src)
+  def fetch_pair(src, clash = nil)
     url = URI(src.fetch('url'))
     params = URI.decode_www_form(url.query.to_s).reject { |k, _| %w[format mode fakeip strict].include?(k) }
     url.query = params.empty? ? nil : URI.encode_www_form(params)
     native = url.dup
     native.query = URI.encode_www_form(params + [%w[format singbox], %w[mode both], %w[fakeip 0], %w[strict 0]])
-    clash = yaml(download(url))
+    clash ||= yaml(download(url))
     embedded = JSON.parse(download(native))
     [clash, embedded]
   end
@@ -291,6 +291,31 @@ class Subscription
     raise SyncError, '存在额外分流规则' unless pending.empty?
   end
 
+  def convert(src,mode,body)
+    if mode != 'pair'
+      body ||= download(URI(src.fetch('url')))
+      converter = Portable.new(body,mode == 'nodes')
+      begin
+        return converter.parse
+      rescue SyncError
+        # Only a remote, supported Clash profile may request a matching JSON
+        # response. A failed check never turns a rule profile into nodes-only.
+        raise unless mode == 'auto' && src['url'] && converter.pair_candidate
+        candidate = converter.pair_candidate
+      end
+    end
+    begin
+      clash, raw = fetch_pair(src,candidate)
+      config, meta = normalize(clash, raw, src.fetch('choices',{}))
+    rescue JSON::ParserError, KeyError, TypeError, NoMethodError, SyncError
+      raise unless candidate
+      raise SyncError, '同源双格式校验未通过，未导入。可手动选择「仅节点」舍弃原规则'
+    end
+    src['mode'] = 'pair'
+    meta['format'] = '双格式'
+    [config,meta]
+  end
+
   def snapshot(link: nil, mode: 'auto')
     @quota = @interval = nil
     input = link&.strip
@@ -305,13 +330,8 @@ class Subscription
       raise SyncError, '本地配置无需下载，可直接替换内容' if src['mode'] == 'local'
       mode = src.fetch('mode','pair') # imported by 1.6 or earlier
     end
-    if mode == 'pair'
-      clash, raw = fetch_pair(src)
-      config, meta = normalize(clash, raw, src.fetch('choices',{}))
-      meta['format'] = '双格式'
-    else
-      body ||= download(URI(src.fetch('url')))
-      config, meta = Portable.new(body,mode == 'nodes').parse
+    config, meta = convert(src,mode,body)
+    unless config.key?('inbounds')
       config['inbounds'] = [
         {'type'=>'tun','tag'=>'tun-in','stack'=>'gvisor','address'=>['172.19.0.1/30'],'auto_route'=>true,'strict_route'=>false},
         {'type'=>'mixed','tag'=>'mixed-in','listen'=>'127.0.0.1','listen_port'=>7897}

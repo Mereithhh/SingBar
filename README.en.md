@@ -16,7 +16,7 @@ The first public release ships source. The app is built and signed ad hoc on you
 
 ```sh
 brew install sing-box
-git clone --depth 1 --branch v1.7.0 https://github.com/Mereithhh/SingBar.git
+git clone --depth 1 --branch v1.7.1 https://github.com/Mereithhh/SingBar.git
 make -C SingBar install
 ```
 
@@ -43,6 +43,8 @@ SingBar converts supported inputs locally. Each source has separate preferences 
 - Clash YAML with inline nodes, basic selectors, automatic groups, ordered fallback and common domain, port, network and IP rules.
 - A subset of sing-box JSON outbounds and routing. SingBar supplies its own listeners, controller, system DNS and probe target.
 - Up to 2 MiB and 500 nodes per profile. HTTPS subscription URLs must be public and serve the response directly.
+
+For compatible remote Clash profiles with ordered fallback and geographic or logical rules, auto mode requests matching sing-box JSON from the same host, port and path. Both responses must pass consistency checks. This extra request does not apply to pasted profiles or local files.
 
 Remote proxy providers, arbitrary plugins, custom DNS, YAML aliases and disabled certificate verification are outside the generic importer's scope. Some vendor-specific fields are ignored. Check behavior before migrating. **仅节点** explicitly drops original groups, rules and DNS, bypasses private IPs and sends other traffic to the selected node.
 
