@@ -15,7 +15,7 @@ import Foundation
                 link = String(decoding:input,as:UTF8.self)
             }
             let id = try await store.update(link:link)
-            try store.promote(id)
+            try store.promote(id,replacingSource:link != nil)
         }
         guard let id = store.index?.current else { throw Failure("请先导入订阅") }
         let profile = try store.profile(id)

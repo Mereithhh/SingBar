@@ -1,4 +1,5 @@
 import SwiftUI
+import ServiceManagement
 
 struct PreferencesPage: View {
     @ObservedObject var model: Model
@@ -6,6 +7,7 @@ struct PreferencesPage: View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
                 SubscriptionSettings(model:model)
+                StartupSettings(model:model)
                 VStack(alignment:.leading,spacing:12) {
                     Label("连接方式",systemImage:"network").font(.headline)
                     Picker("连接方式",selection:Binding(get:{model.link},set:model.setLink)) {
@@ -46,6 +48,99 @@ struct PreferencesPage: View {
                 }.padding(18).frame(maxWidth:.infinity,alignment:.leading).panelSurface()
             }
         }
+    }
+}
+
+protocol LoginService {
+    var status:SMAppService.Status { get }
+    func register() throws
+    func unregister() throws
+}
+extension SMAppService:LoginService {}
+
+@MainActor final class LoginItem:ObservableObject {
+    @Published private(set) var status = SMAppService.Status.notRegistered
+    @Published private(set) var problem:String?
+    let readOnly = (try? Bundle.main.bundleURL.resourceValues(forKeys:[.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
+    private let app:LoginService?
+    init(_ app:LoginService? = Bundle.main.bundleURL.pathExtension == "app" ? SMAppService.mainApp : nil) {
+        self.app = app
+    }
+    func inspect() {
+        guard let app else { return }
+        if status != app.status { problem = nil }
+        status = app.status
+    }
+    func set(_ enable:Bool) {
+        guard let app, !readOnly else { return }
+        problem = nil
+        do {
+            if enable { try app.register() }
+            else { try app.unregister() }
+        } catch {
+            problem = "更改失败，请在系统设置中检查登录项。"
+        }
+        inspect()
+        if status == .requiresApproval || (status == .enabled) == enable { problem = nil }
+    }
+}
+
+private struct StartupSettings:View {
+    @ObservedObject var model:Model
+    @StateObject private var login = LoginItem()
+    private var automatic:Bool { model.startup.connect == model.link }
+    private var connectionHint:String {
+        if model.profile == nil { return "先添加订阅。" }
+        if model.pending { return "订阅已更新，重连后可设置。" }
+        if model.joined { return "当前连接结束后可设置。" }
+        if model.link == .tun && !model.serviceReady { return "请先安装或修复下方的整机服务。启动时不会请求授权。" }
+        return model.link == .tun
+            ? "使用已授权的整机服务接管 Mac 流量。切换订阅或连接方式后需重新开启。"
+            : "只启动本机端口。切换订阅或连接方式后需重新开启。"
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:12) {
+            HStack {
+                Label("启动",systemImage:"power").font(.headline)
+                Spacer()
+                if login.status == .requiresApproval || login.problem != nil {
+                    Button("打开系统登录项") { SMAppService.openSystemSettingsLoginItems() }
+                }
+            }
+            Toggle(isOn:Binding(get:{login.status == .enabled},set:login.set)) {
+                VStack(alignment:.leading,spacing:4) {
+                    Text("登录 Mac 时打开 SingBar")
+                    if login.readOnly { Text("请先将 SingBar 拖进「应用程序」并从那里打开。").captionLabel() }
+                    else if login.status == .requiresApproval { Text("请在系统设置中允许 SingBar 登录时打开。").captionLabel() }
+                    else if let problem = login.problem { Text(problem).captionLabel() }
+                }.frame(maxWidth:.infinity,alignment:.leading)
+            }.disabled(login.readOnly || login.status == .requiresApproval)
+            Divider()
+            Toggle(isOn:Binding(get:{model.startup.menuOnly},set:{ enabled in
+                var next = model.startup
+                next.menuOnly = enabled
+                model.setStartup(next)
+            })) {
+                VStack(alignment:.leading,spacing:4) {
+                    Text("启动时仅显示菜单栏图标")
+                    Text("点击图标可打开主窗口。窗口打开前不采样流量图。").captionLabel()
+                }.frame(maxWidth:.infinity,alignment:.leading)
+            }.disabled(!model.canEditStartup)
+            Divider()
+            Toggle(isOn:Binding(get:{automatic},set:{ enabled in
+                var next = model.startup
+                next.connect = enabled ? model.link : nil
+                model.setStartup(next)
+            })) {
+                VStack(alignment:.leading,spacing:4) {
+                    Text("启动时自动连接 · " + model.link.rawValue)
+                    Text(connectionHint).captionLabel().fixedSize(horizontal:false,vertical:true)
+                }.frame(maxWidth:.infinity,alignment:.leading)
+            }.disabled(!model.canEditStartup || (!automatic && model.link == .tun && !model.serviceReady))
+        }.toggleStyle(.switch).controlSize(.small).padding(18)
+            .frame(maxWidth:.infinity,alignment:.leading).panelSurface()
+            .onAppear(perform:login.inspect)
+            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in login.inspect() }
     }
 }
 

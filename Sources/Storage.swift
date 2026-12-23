@@ -58,11 +58,32 @@ struct Profile: Codable {
     var local: Bool?
     var quota: [String:Int64]?
     var refreshHours: Int?
+    var selectorDefaults: [String:String]?
     var sorted: [Group] {
         groups.sorted { a, b in
             func priority(_ g: Group) -> Int { g.tag == primary ? 0 : g.adjustable ? 1 : g.ordered ? 2 : 3 }
             return priority(a) < priority(b)
         }
+    }
+    func selections(in directory:URL, preferences:Preferences) throws -> [String:String] {
+        // Pre-1.12 snapshots have no selector index. Scan the profile once,
+        // rather than looking through every outbound for every selector.
+        var defaults = selectorDefaults ?? [:]
+        if selectorDefaults == nil {
+            let config = try parse(directory.appendingPathComponent("profile.json"))
+            for item in config["outbounds"] as? [JSON] ?? [] {
+                if let name = item["tag"] as? String,let value = item["default"] as? String {
+                    defaults[name] = value
+                }
+            }
+        }
+        var result = [String:String]()
+        for g in groups where g.adjustable {
+            if let saved = preferences.choices[g.tag], g.members.contains(saved) { result[g.tag] = saved }
+            else if let initial = defaults[g.tag], g.members.contains(initial) { result[g.tag] = initial }
+            else { result[g.tag] = g.members.first }
+        }
+        return result
     }
 }
 struct SavedSource: Codable, Identifiable, Equatable {
@@ -72,12 +93,19 @@ struct SavedSource: Codable, Identifiable, Equatable {
     var previous: String?
     var id: String { key?.uuidString ?? "legacy" }
 }
+// One opt-in for the currently selected source. A different selection starts
+// with a visible window and never inherits a previous source's network scope.
+struct Startup: Codable, Equatable {
+    var menuOnly = false
+    var connect: Link?
+}
 struct Index: Codable {
     var current: String
     var previous: String?
     var key: UUID?
     var name: String?
     var others: [SavedSource]?
+    var startup: Startup?
     var selected: SavedSource { .init(key:key,name:name ?? "默认订阅",current:current,previous:previous) }
     var sources: [SavedSource] { [selected] + (others ?? []) }
     init(current:String, previous:String? = nil) {
@@ -261,6 +289,11 @@ struct Store {
         _ = try profile(target.current)
         try commit(Index(selected:target,others:old.sources.filter { $0.id != key }),replacing:old)
     }
+    func setStartup(_ value:Startup, for current:String) throws {
+        guard var idx = index, idx.current == current else { throw Failure("当前订阅已改变，请重新设置") }
+        idx.startup = value == Startup() ? nil : value
+        try save(idx,indexURL)
+    }
     func renameSource(_ name:String) throws {
         guard var next = index else { throw Failure("没有该订阅") }
         let label = try title(name)
@@ -273,7 +306,9 @@ struct Store {
         let remain = prior.sources.filter { $0.id != key }
         if let first = remain.first {
             if prior.selected.id == key { _ = try profile(first.current) }
-            try commit(Index(selected:first,others:Array(remain.dropFirst())),replacing:prior)
+            var next = Index(selected:first,others:Array(remain.dropFirst()))
+            if first.id == prior.selected.id { next.startup = prior.startup }
+            try commit(next,replacing:prior)
         } else {
             try Self.fm.removeItem(at:indexURL)
             for id in [removed.current,removed.previous].compactMap({$0}) where Self.valid(id) {
@@ -283,18 +318,19 @@ struct Store {
         try? Self.fm.removeItem(at:preferencesFile(removed.key))
         if removed.key == nil { try? Self.fm.removeItem(at:root.appendingPathComponent("source.json")) }
     }
-    func promote(_ id: String, keeping: String? = nil) throws {
+    func promote(_ id: String, keeping: String? = nil, replacingSource:Bool = false) throws {
         let prior = index
         _ = try profile(id)
         if prior?.current == id { return }
         var next = prior ?? Index(current:id)
+        if replacingSource { next.startup?.connect = nil }
         next.previous = keeping ?? prior?.current
         next.current = id
         try commit(next,replacing:prior)
     }
     func rollback() throws {
         guard let old = index?.previous else { throw Failure("没有上个版本") }
-        try promote(old)
+        try promote(old,replacingSource:true)
     }
     static func directTags(_ outbounds:[JSON]) -> Set<String> {
         Set(outbounds.compactMap { $0["type"] as? String == "direct" ? $0["tag"] as? String : nil })

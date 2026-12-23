@@ -14,6 +14,7 @@ import Combine
     @Published var profile: Profile?
     @Published var sources: [SavedSource] = []
     @Published var preferences: Preferences
+    @Published private(set) var startup = Startup()
     @Published var current: [String: String] = [:]
     @Published var latencies: [String: Int] = [:]
     @Published var nodeDelays: [String:Int] = [:]
@@ -61,12 +62,57 @@ import Combine
         preferences = store.index == nil ? Preferences(link:.local) : store.prefs
         reload()
     }
-    func setup() {
+    func setup(automatic:Bool = false) {
         wake = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
                                                                   object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.pathChanged(offline:false); self?.refreshIfNeeded() }
         }
+        if automatic && startup.connect != nil {
+            // Bring up the cached profile first. The subscription host may
+            // itself be unreachable until the local engine has started.
+            nextAuto = Date().addingTimeInterval(60)
+            connectAtLaunch(tunnelReady:serviceReady,conflict:link == .tun && conflictsWithTunnel)
+        }
         refreshIfNeeded()
+    }
+    var startsInMenuBar:Bool { startup.menuOnly && profile != nil && !sources.isEmpty }
+    var canEditStartup:Bool {
+        profile != nil && !sources.isEmpty && !joined && !phase.busy && !syncing && !managingService && !applying && !pending
+    }
+    @discardableResult func setStartup(_ value:Startup) -> Bool {
+        guard canEditStartup, value.connect == nil || (value.connect == link && (link != .tun || serviceReady)) else { return false }
+        return saveStartup(value)
+    }
+    private func saveStartup(_ value:Startup) -> Bool {
+        guard let source = sources.first else { return false }
+        do {
+            if value.connect != nil && startup.connect == nil {
+                // Older or newly selected profiles can lack a preferences file.
+                // A missing file must never imply consent for a default tunnel.
+                try save(preferences,store.preferencesFile(source.key))
+            }
+            try store.setStartup(value,for:source.current)
+            startup = value
+            return true
+        } catch { self.error = explain(error); return false }
+    }
+    private func clearAutomaticConnection() -> Bool {
+        guard startup.connect != nil else { return true }
+        return saveStartup(Startup(menuOnly:startup.menuOnly))
+    }
+    func connectAtLaunch(tunnelReady:Bool,conflict:Bool) {
+        guard let approved = startup.connect, !joined, phase == .off, canToggle,
+              let id = sources.first?.current, store.index?.current == id else { return }
+        guard approved == link, let saved = try? load(Preferences.self,store.prefsURL), saved == preferences else {
+            error = "无法确认启动配置，未自动连接"
+            return
+        }
+        // No path from startup to install, repair, or a privilege prompt.
+        if approved == .tun {
+            guard tunnelReady else { error = "未自动连接，请在「订阅与设置」中检查整机服务"; return }
+            guard !conflict else { error = "未自动连接，请先退出 Clash Verge 再手动连接"; return }
+        }
+        startConnection(id:id)
     }
     var controller: Controller? { active?.api }
     var canToggle: Bool { !managingService && phase != .stopping && (phase != .off || (profile != nil && !applying && !syncing)) }
@@ -102,22 +148,15 @@ import Combine
     }
     func reload() {
         let idx = store.index
+        if startup != (idx?.startup ?? Startup()) { startup = idx?.startup ?? Startup() }
         sources = idx?.sources ?? []
         canUndo = idx?.previous != nil
         pending = active != nil && active?.id != idx?.current
         if let id = active?.id ?? idx?.current, let new = try? store.profile(id) {
             profile = new
             if active == nil {
-                current = [:]
                 latencies = [:]; nodeDelays = [:]
-                if let dir = try? store.directory(id), let cfg = try? parse(dir.appendingPathComponent("profile.json")),
-                   let outs = cfg["outbounds"] as? [JSON] {
-                    for g in new.groups where g.adjustable {
-                        let saved = preferences.choices[g.tag]
-                        let initial = outs.first { $0["tag"] as? String == g.tag }?["default"] as? String
-                        current[g.tag] = [saved, initial, g.members.first].compactMap { $0 }.first { g.members.contains($0) }
-                    }
-                }
+                current = (try? new.selections(in:store.directory(id),preferences:preferences)) ?? [:]
             }
         } else { profile = nil; current = [:]; latencies = [:]; nodeDelays = [:] }
     }
@@ -140,6 +179,7 @@ import Combine
     }
     func setLink(_ link: Link) {
         guard phase == .off && !managingService && !(syncing && sources.isEmpty) else { return }
+        guard link != preferences.link, clearAutomaticConnection() else { return }
         preferences.link = link
         persist()
     }
@@ -325,6 +365,7 @@ import Combine
                     else { state = try await session.start() }
                     guard session === active && phase == .starting else { return }
                     if upgrade != nil {
+                        _ = clearAutomaticConnection()
                         preferences.link = .tun
                         persist()
                     }
@@ -423,7 +464,7 @@ import Combine
                         try store.add(id,name:adding,activate:activate,initial:initial)
                         if activate { preferences = store.prefs; query = ""; filtering = false }
                     } else {
-                        try store.promote(id, keeping: active?.id)
+                        try store.promote(id, keeping:active?.id, replacingSource:link != nil)
                     }
                 } catch {
                     try? Store.fm.removeItem(at:store.directory(id))

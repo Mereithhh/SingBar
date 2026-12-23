@@ -31,6 +31,16 @@ To upgrade, disconnect and quit the old version, then replace the app in its ori
 
 For system routing, quit other tunnel clients, choose **改用整机 TUN…** and confirm. The local listener stays up during first-time authorization. Switching interrupts existing connections. If the tunnel fails to start, SingBar tries once to restore local mode. It only saves the new mode after a successful switch.
 
+### Launch and connect automatically
+
+Right-click the menu bar icon and open **订阅与设置 → 启动**, or press ⌘, in the main window. All three options are independent.
+
+- **登录 Mac 时打开 SingBar** opens the app at login using [macOS Login Items](https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp). Use **打开系统登录项** if macOS requires approval.
+- **启动时仅显示菜单栏图标** skips the main window and chart sampling until you open it.
+- **启动时自动连接** uses the selected local snapshot first. A local proxy still requires configuration in your chosen app. TUN requires an already installed service. No administrator prompt is requested at startup. Click the warning icon for failure details.
+
+Selecting another subscription resets window and connection preferences for startup. Replacing a subscription, rolling it back or switching between local proxy and TUN disables automatic connection. Scheduled updates keep the setting. [View settings](docs/settings.png)
+
 ## Follow a request
 
 ![Four Safari connections, their combined rate and routing details using demo data](docs/related.png)
@@ -58,7 +68,7 @@ Generic imports preserve supported URL test tolerances and intervals, with inter
 
 Remote proxy providers, arbitrary plugins, custom DNS, YAML aliases and disabled certificate verification are outside the generic importer's scope. Some vendor-specific fields are ignored. Check behavior before migrating. **仅节点** explicitly drops original groups, rules and DNS, bypasses private IPs and sends other traffic to the selected node.
 
-Credentials are stored in plaintext in a user-private directory. See [security notes](SECURITY.md). Remove the helper via **订阅与设置 → 整机服务 → 卸载** before deleting the app.
+Credentials are stored in plaintext in a user-private directory. See [security notes](SECURITY.md). Before deleting the app, disconnect, turn off any login and automatic connection options, and remove the helper via **订阅与设置 → 整机服务 → 卸载**.
 
 ## Contribute
 

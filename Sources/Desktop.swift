@@ -55,12 +55,17 @@ import Combine
         dash.closeWindow()
         if !model.joined { NSApp.setActivationPolicy(.accessory) }
     }
+    @objc func showSettings() {
+        dash.open(.settings)
+        show()
+    }
     func installMenu() {
         let menu = NSMenu()
         let app = NSMenuItem()
         menu.addItem(app)
         let items = NSMenu()
         items.addItem(withTitle:"关于 SingBar",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
+        items.addItem(withTitle:"订阅与设置…",action:#selector(showSettings),keyEquivalent:",").target = self
         items.addItem(.separator())
         items.addItem(withTitle:"隐藏 SingBar",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
         items.addItem(withTitle:"退出 SingBar",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")

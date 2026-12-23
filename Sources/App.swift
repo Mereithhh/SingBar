@@ -17,21 +17,23 @@ import Combine
         popover.behavior = .transient
         popover.animates = false
         popover.delegate = self
-        observation = model.$phase.sink { [weak model] phase in
+        observation = model.$phase.combineLatest(model.$error).sink { [weak model] phase,error in
             let status = phase == .on ? (model?.link == .local ? "本机代理就绪" : "整机已连接") : phase.rawValue
-            let name = phase == .on ? "network.badge.shield.half.filled" : phase.busy ? "ellipsis.circle" : "point.3.connected.trianglepath.dotted"
+            let failed = phase == .off && error != nil
+            let name = failed ? "exclamationmark.triangle" : phase == .on ? "network.badge.shield.half.filled" : phase.busy ? "ellipsis.circle" : "point.3.connected.trianglepath.dotted"
             let symbol = NSImage(systemSymbolName: name, accessibilityDescription: "SingBar · " + status) ?? NSImage(systemSymbolName: "network", accessibilityDescription: "SingBar")
             if phase == .on {
                 button.image = symbol?.withSymbolConfiguration(.init(paletteColors: [.systemMint, .systemTeal]))
             } else { button.image = symbol }
-            button.toolTip = "SingBar · " + status
+            button.toolTip = "SingBar · " + (failed ? "未连接，点按查看原因" : status)
         }
+        let demo = desktop.dash.example != nil
         if let migration {
             item.isVisible = false
             migration.follow(self)
-        } else { model.setup() }
+        } else if !demo { model.setup(automatic:true) }
         desktop.installMenu()
-        desktop.show()
+        if migration != nil || demo || !model.startsInMenuBar { desktop.show() }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         desktop.show()
@@ -74,6 +76,7 @@ import Combine
         if NSApp.currentEvent?.type == .rightMouseUp {
             let menu = NSMenu()
             menu.addItem(withTitle:"打开主窗口",action:#selector(openWindow),keyEquivalent:"").target = self
+            menu.addItem(withTitle:"订阅与设置…",action:#selector(Desktop.showSettings),keyEquivalent:",").target = desktop
             let action = menu.addItem(withTitle: model.actionTitle + " · " + model.link.rawValue,
                                       action: #selector(toggle), keyEquivalent: "")
             action.target = self

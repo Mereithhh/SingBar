@@ -76,7 +76,7 @@ import AppKit
         }
         let example = try ReplayDemo.make()
         for (name,page) in [("overview",Page.overview),("inspector",.overview),("flows",.flows),("flow-small",.flows),("all-flows",.flows),("related",.flows),("related-small",.flows),("policies",.policies),("settings",.settings),
-                            ("replay",.overview),("verified",.overview),("narrow",.overview)] {
+                            ("settings-small",.settings),("replay",.overview),("verified",.overview),("narrow",.overview)] {
             dash.page = page
             if name == "inspector" { dash.inspecting = dash.traffic.current[0] }
             if name != "inspector" { dash.inspecting = nil }
@@ -93,9 +93,9 @@ import AppKit
             }
             if name == "narrow" { example.change = nil; m.phase = .on; m.profile?.groups.removeAll { $0.tag == "开发工具" }; m.profile?.groups.append(example.exampleGroup!)
                 m.current["开发工具"] = "新加坡 01"; dash.traffic = example.traffic; dash.showPeak() }
-            dash.example = m.online || name == "settings" ? nil : example
+            dash.example = m.online || page == .settings ? nil : example
             let view = NSHostingView(rootView:MainWindow(model:m,dash:dash))
-            view.appearance = NSAppearance(named:name == "verified" || name == "related-small" ? .darkAqua : .aqua)
+            view.appearance = NSAppearance(named:name == "verified" || name == "related-small" || name == "settings-small" ? .darkAqua : .aqua)
             let narrow = name == "narrow" || name.hasSuffix("-small")
             view.frame = NSRect(x:0,y:0,width:narrow ? 944 : 1100,height:narrow ? 624 : 706)
             view.layoutSubtreeIfNeeded()

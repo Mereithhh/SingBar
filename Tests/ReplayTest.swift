@@ -17,6 +17,7 @@ import Darwin
         try device()
         try demo(store)
         try await onboarding(store,port:args[3])
+        try await launchOptions(store,port:args[3])
         try await library(store)
         try await realCore(store,port:args[3])
     }

@@ -50,7 +50,7 @@
           <a href="overview.png" aria-current="true" data-note="实时概览中的下载曲线和连接排行">实时流量</a>
           <a href="related.png" data-note="查看 Safari 的上下行合计和每条连接的出口">应用分流</a>
           <a href="verified.png" data-note="通过新连接验证切换后的出口">换线验证</a>
-          <a href="settings.png" data-note="管理多个订阅、查看用量和到期时间">订阅管理</a>
+          <a href="settings.png" data-note="查看订阅用量、到期时间和自动连接选项">订阅管理</a>
         </div>
         <span class="legend" aria-live="polite">实时概览中的下载曲线和连接排行 · 示例数据</span>
       </figcaption>
@@ -79,6 +79,11 @@
         <summary>本机代理就绪，为什么浏览器还没走代理？</summary>
         <p>默认只在本机提供 HTTP 和 SOCKS5 代理。点左下角的 <code>127.0.0.1:7897</code> 复制地址，粘贴到目标应用的代理设置里。要让整台 Mac 按规则分流，请先退出其他隧道客户端，然后选「改用整机 TUN…」。首次安装服务需要管理员确认，日常连接复用授权。升级、修复和卸载服务时需要再次确认。</p>
         <p><a href="local.png">查看应用中的操作位置</a></p>
+      </details>
+      <details>
+        <summary>每次登录 Mac 后能自动连接吗？</summary>
+        <p>可以。先手动连通一次，右键点菜单栏图标，在「订阅与设置 → 启动」开启「登录 Mac 时打开 SingBar」和「启动时自动连接」。不想弹出主窗口时，再打开「启动时仅显示菜单栏图标」。</p>
+        <p>整机 TUN 需提前安装服务。切换订阅或连接方式后，请重新开启自动连接。<a href="settings.png">查看启动设置</a></p>
       </details>
       <details>
         <summary>怎么查看一个应用占了多少带宽？</summary>

@@ -381,6 +381,10 @@ class Subscription
       config['experimental'] = {'clash_api'=>{'external_controller'=>'127.0.0.1:19097','secret'=>SecureRandom.hex(32),'default_mode'=>'rule'}}
     end
     meta['local'] = src['mode'] == 'local'
+    # The disconnected menu needs group choices, never node credentials or rules.
+    meta['selectorDefaults'] = config.fetch('outbounds').each_with_object({}) do |o, defaults|
+      defaults[o['tag']] = o['default'] if o['type'] == 'selector' && o['default'].is_a?(String)
+    end
     meta['quota'] = @quota unless @quota.to_h.empty?
     meta['refreshHours'] = @interval if @interval
     id = SecureRandom.hex(12)
