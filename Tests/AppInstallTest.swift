@@ -25,7 +25,8 @@ extension ReplayTest {
         }
     }
 
-    // The app fixtures contain an inert executable and an ad hoc signature.
+    // Sign a private copy of the bundled watch executable without running it.
+    // Rosetta may have no Intel developer tools with which to compile fixtures.
     // All paths (including backup and simulated trash) stay inside the sandbox.
     static func installation(_ parent:Store) throws {
         let fm = Store.fm
@@ -44,15 +45,11 @@ extension ReplayTest {
             try require(p.terminationStatus == 0,"fixture creation")
         }
         try fm.createDirectory(at:system,withIntermediateDirectories:true)
-        let c = root.appendingPathComponent("fixture.c")
-        try write(Data("int main(void){return 0;}".utf8),c)
-        let exe = root.appendingPathComponent("fixture")
-        try command("/usr/bin/clang",[c.path,"-o",exe.path])
         func fixture(_ folder:URL,_ version:String) throws {
             let contents = folder.appendingPathComponent("Contents")
             let bin = contents.appendingPathComponent("MacOS")
             try fm.createDirectory(at:bin,withIntermediateDirectories:true)
-            try fm.copyItem(at:exe,to:bin.appendingPathComponent("SingBar"))
+            try fm.copyItem(at:parent.watch,to:bin.appendingPathComponent("SingBar"))
             let info = ["CFBundleIdentifier":AppInstall.identifier,"CFBundleExecutable":"SingBar",
                         "CFBundlePackageType":"APPL","CFBundleShortVersionString":version]
             let plist = try PropertyListSerialization.data(fromPropertyList:info,format:.xml,options:0)
