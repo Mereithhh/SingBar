@@ -194,8 +194,9 @@ struct Store {
         }
     }
 
-    func update(link:String? = nil, mode:String = "auto") async throws -> String {
+    func update(link:String? = nil, mode:String = "auto", running:String? = nil) async throws -> String {
         try await Task.detached(priority: .utility) {
+            let original = link == nil ? index?.current : nil
             let p = Process(), pipe = Pipe()
             try require(Self.fm.isExecutableFile(atPath:"/usr/bin/ruby"),"缺少 macOS 系统 Ruby，无法转换订阅")
             try require(Self.fm.isReadableFile(atPath:sync.path) && Self.fm.isExecutableFile(atPath:core.path),
@@ -237,12 +238,71 @@ struct Store {
                 let (candidate,_,_) = try makeRun(id:msg,settings:Preferences(),port:7897,apiPort:19097)
                 defer { try? Self.fm.removeItem(at:candidate) }
                 _ = try Tunnel.packet(directory:candidate,short:false)
+                if let original, index?.current == original {
+                    if try mergeRefresh(msg,into:original) { return original }
+                    // A provider can revert a pending revision before the user reconnects.
+                    if let running, running != original, index?.previous == running,
+                       try mergeRefresh(msg,into:running) { return running }
+                }
                 return msg
             } catch {
                 try? Self.fm.removeItem(at:directory(msg))
+                if let failure = error as? Failure { throw failure }
                 throw Failure("更新配置与整机服务不兼容")
             }
         }.value
+    }
+
+    // Only after both validators accept a refresh. Keep the running snapshot,
+    // its rollback slot and every live socket when only accounting changed.
+    func mergeRefresh(_ staged:String, into current:String) throws -> Bool {
+        guard staged != current, let selection = index, selection.current == current || selection.previous == current,
+              !selection.sources.contains(where:{ $0.current == staged || $0.previous == staged }) else { return false }
+        let old = try directory(current), new = try directory(staged)
+        guard (try? sameConfiguration(old,new,legacy:selection.key == nil)) == true,
+              index?.selected == selection.selected else { return false }
+        do {
+            try write(Data(contentsOf:new.appendingPathComponent("meta.json")),old.appendingPathComponent("meta.json"))
+        } catch { throw Failure("无法保存本次订阅用量和更新时间") }
+        try? Self.fm.removeItem(at:new)
+        return true
+    }
+    private func sameConfiguration(_ a:URL,_ b:URL,legacy:Bool) throws -> Bool {
+        func canonical(_ directory:URL,_ file:String) throws -> Data {
+            var url = directory.appendingPathComponent(file)
+            if legacy && file == "source.json" && directory == a && !Self.fm.fileExists(atPath:url.path) {
+                url = root.appendingPathComponent(file)
+            }
+            var object = try parse(url)
+            if file == "profile.json", var experimental = object["experimental"] as? JSON,
+               var api = experimental["clash_api"] as? JSON, api["secret"] is String {
+                api.removeValue(forKey:"secret") // Replaced by a fresh token in makeRun.
+                experimental["clash_api"] = api
+                object["experimental"] = experimental
+            } else if file == "meta.json" {
+                // Selector defaults derive from profile.json. Compare rule bytes below.
+                for key in ["updated","quota","refreshHours","ruleFiles","selectorDefaults"] {
+                    object.removeValue(forKey:key)
+                }
+            }
+            return try JSONSerialization.data(withJSONObject:object,options:.sortedKeys)
+        }
+        for file in ["source.json","meta.json","profile.json"] {
+            guard try canonical(a,file) == canonical(b,file) else { return false }
+        }
+        func rules(_ directory:URL) throws -> [String] {
+            try Self.fm.contentsOfDirectory(atPath:directory.path).filter { $0.hasSuffix(".srs") }.sorted()
+        }
+        let files = try rules(a)
+        guard try files == rules(b) else { return false }
+        for name in files {
+            let paths = [a,b].map { $0.appendingPathComponent(name).path }
+            for path in paths {
+                guard try Self.fm.attributesOfItem(atPath:path)[.type] as? FileAttributeType == .typeRegular else { return false }
+            }
+            guard Self.fm.contentsEqual(atPath:paths[0],andPath:paths[1]) else { return false }
+        }
+        return true
     }
     private func commit(_ next:Index, replacing prior:Index?) throws {
         try require(next.sources.count <= 64 && Set(next.sources.map(\.id)).count == next.sources.count,
@@ -320,11 +380,11 @@ struct Store {
     }
     func promote(_ id: String, keeping: String? = nil, replacingSource:Bool = false) throws {
         let prior = index
-        _ = try profile(id)
         if prior?.current == id { return }
+        _ = try profile(id)
         var next = prior ?? Index(current:id)
         if replacingSource { next.startup?.connect = nil }
-        next.previous = keeping ?? prior?.current
+        next.previous = keeping == id ? prior?.current : keeping ?? prior?.current
         next.current = id
         try commit(next,replacing:prior)
     }

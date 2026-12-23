@@ -25,7 +25,8 @@ import Combine
     @Published var serviceInstalled = Tunnel.installed
     @Published var serviceReady = Tunnel.available
     @Published var canUndo = false
-    @Published var pending = false
+    @Published var pendingUpdate:SubscriptionUpdate?
+    var pending:Bool { pendingUpdate != nil }
     @Published var notice: String?
     @Published var error: String?
     @Published var applying = false
@@ -151,7 +152,6 @@ import Combine
         if startup != (idx?.startup ?? Startup()) { startup = idx?.startup ?? Startup() }
         sources = idx?.sources ?? []
         canUndo = idx?.previous != nil
-        pending = active != nil && active?.id != idx?.current
         if let id = active?.id ?? idx?.current, let new = try? store.profile(id) {
             profile = new
             if active == nil {
@@ -159,6 +159,9 @@ import Combine
                 current = (try? new.selections(in:store.directory(id),preferences:preferences)) ?? [:]
             }
         } else { profile = nil; current = [:]; latencies = [:]; nodeDelays = [:] }
+        if let active, let id = idx?.current, active.id != id {
+            pendingUpdate = SubscriptionUpdate(id:id,running:profile,next:try? store.profile(id))
+        } else { pendingUpdate = nil }
     }
     var canChangeSource:Bool { phase == .off && !syncing && !applying && !joined && !managingService }
     func changeSource(_ operation:() throws -> Void) {
@@ -277,7 +280,7 @@ import Combine
     }
     func testTunnel() {
         guard phase == .off, !applying, !syncing, let id = store.index?.current, let profile else { return }
-        guard ensureService(retry:{ [weak self] in self?.testTunnel() }) else { return }
+        guard ensureService(retry:afterApproval { $0.testTunnel() }) else { return }
         error = nil
         notice = nil
         phase = .testing
@@ -299,25 +302,57 @@ import Combine
     }
     private var afterStop: (() -> Void)?
     private var approvalRevision = 0
+    func afterApproval(_ action:@escaping (Model) -> Void) -> () -> Void {
+        let revision = approvalRevision
+        return { [weak self] in
+            guard let self, self.approvalRevision == revision else { return }
+            action(self)
+        }
+    }
     var canSwitchToTunnel:Bool {
         online && link == .local && !joined && !pending && !managingService && !syncing && !applying
     }
     func switchToTunnel() {
         guard canSwitchToTunnel, let session = active else { return }
         guard !conflictsWithTunnel else { error = "请先退出 Clash Verge，当前本机代理已保留"; return }
-        let revision = approvalRevision
-        guard ensureService(retry:{ [weak self,weak session] in
-            guard let self, let session, self.active === session, self.approvalRevision == revision else { return }
-            self.switchToTunnel()
+        guard ensureService(retry:afterApproval { [weak session] model in
+            guard let session, model.active === session else { return }
+            model.switchToTunnel()
         }) else { return }
-        handoff { try await $0.start() }
+        handoff()
     }
     typealias Launch = @MainActor (Session) async throws -> [String:JSON]
-    func handoff(_ launch:@escaping Launch) {
+    func handoff(_ launch:Launch? = nil) {
         guard canSwitchToTunnel, let id = active?.id, store.index?.current == id else { return }
         stopCurrent { [weak self] in
             guard let self, self.store.index?.current == id else { return }
-            self.startConnection(id:id,upgrade:launch)
+            self.startConnection(id:id,transition:.upgrade,launch:launch)
+        }
+    }
+    var canApplyUpdate:Bool {
+        online && pending && !syncing && !applying && !joined && !managingService
+    }
+    func applyUpdate(_ id:String,launch:Launch? = nil) {
+        guard canApplyUpdate, let original = active, pendingUpdate?.id == id,
+              original.settings.link == preferences.link else { return }
+        let saved = preferences
+        syncing = true
+        error = nil; notice = nil
+        Task { [self] in
+            defer { syncing = false }
+            do {
+                try await store.preflight(id,settings:saved,ports:ports)
+                guard online, active === original, !joined, !managingService else { return }
+                let index = store.index
+                try require(index?.current == id && index?.previous == original.id && !applying && saved == preferences,
+                            "配置已改变，请重新确认")
+                try require(saved.link != .tun || !conflictsWithTunnel,"请先退出 Clash Verge")
+                stopCurrent { [weak self] in
+                    self?.startConnection(id:id,transition:.update(original.id),launch:launch)
+                }
+            } catch {
+                if online && active === original { self.error = explain(error) + "，已保留当前连接" }
+            }
         }
     }
     func toggle() {
@@ -329,26 +364,44 @@ import Combine
             error = "请先退出 Clash Verge，避免两个隧道同时接管流量"
             return
         }
-        if link == .tun && !ensureService(retry:{ [weak self] in self?.toggle() }) { return }
+        if link == .tun && !ensureService(retry:afterApproval { $0.toggle() }) { return }
         startConnection(id:id)
     }
-    private func startConnection(id:String,upgrade:Launch? = nil,recovery:String? = nil) {
+    private enum Transition {
+        case normal, upgrade, update(String), recovery(reason:String,restoring:String)
+    }
+    private func startConnection(id:String,transition:Transition = .normal,launch:Launch? = nil) {
         guard phase == .off else { return }
         notice = nil
         error = nil
         phase = .starting
         var requested = preferences
-        if upgrade != nil { requested.link = .tun }
+        if case .upgrade = transition { requested.link = .tun }
         func failed(_ problem:Error) {
             let message = explain(problem)
-            let restore = upgrade != nil && phase == .starting
-            finish()
-            if restore {
-                // Retry once in the prior scope. No new prompt or route change.
-                startConnection(id:id,recovery:message)
-            } else if let recovery {
-                self.error = "整机切换失败（\(recovery)），本机代理恢复失败（\(message)）"
-            } else { self.error = message }
+            guard phase == .starting else { finish(); return }
+            switch transition {
+            case .upgrade:
+                finish()
+                startConnection(id:id,transition:.recovery(reason:"整机切换失败（\(message)）",restoring:"本机代理"))
+            case .update(let old):
+                var reason = "新配置启动失败（\(message)）"
+                do {
+                    let idx = store.index
+                    try require(idx?.current == id && idx?.previous == old,"版本已改变")
+                    try store.promote(old)
+                } catch { reason += "，未能保存回退，下次连接前请检查订阅" }
+                nextAuto = Date().addingTimeInterval(3600)
+                finish()
+                startConnection(id:old,transition:.recovery(reason:reason,restoring:"上版配置"))
+                refreshIfNeeded()
+            case .recovery(let reason,let target):
+                finish()
+                self.error = "\(reason)，\(target)恢复失败（\(message)）"
+            case .normal:
+                finish()
+                self.error = message
+            }
         }
         do {
             let session = try Session(store:store,id:id,settings:requested,port:ports.0,apiPort:ports.1)
@@ -360,20 +413,27 @@ import Combine
             }
             Task { [self] in
                 do {
-                    let state: [String:JSON]
-                    if let upgrade { state = try await upgrade(session) }
-                    else { state = try await session.start() }
+                    let state:[String:JSON]
+                    if let launch { state = try await launch(session) }
+                    else {
+                        try require(session.settings.link != .tun || !conflictsWithTunnel,"请先退出 Clash Verge")
+                        state = try await session.start()
+                    }
                     guard session === active && phase == .starting else { return }
-                    if upgrade != nil {
+                    // Recovery may succeed even if the index could not be written.
+                    if sources.first?.current != id { current = [:]; reload() }
+                    if case .upgrade = transition {
                         _ = clearAutomaticConnection()
                         preferences.link = .tun
                         persist()
                     }
                     phase = .on
-                    if let recovery {
-                        self.error = "整机切换失败（\(recovery)），已恢复本机代理"
+                    if case .recovery(let reason,let target) = transition {
+                        self.error = "\(reason)，已恢复\(target)"
                     } else if self.profile?.probeReplaced == true {
                         self.notice = "已替换自定义测速地址，自动选线结果可能不同"
+                    } else if case .update = transition {
+                        self.notice = "已应用新配置并重新连接"
                     }
                     displayState(state)
                     network.start { [weak self] lost in self?.pathChanged(offline:lost) }
@@ -426,7 +486,7 @@ import Combine
         guard saved?.local != true, saved != nil || Store.fm.fileExists(atPath:store.root.appendingPathComponent("source.json").path) else { return }
         let hours = min(168,max(1,saved?.refreshHours ?? 12))
         let due = max(nextAuto, Date(timeIntervalSince1970:(saved?.updated ?? 0) + Double(hours) * 3600))
-        if due <= Date() && !managingService && phase != .testing { update(); return }
+        if due <= Date() && !managingService && !phase.busy && !syncing && !joined { update(automatic:true); return }
         let timer = Timer(fire:max(due,Date().addingTimeInterval(60)), interval: 0, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refreshIfNeeded() }
         }
@@ -438,8 +498,8 @@ import Combine
         connectAfterImport = false
         approvalRevision += 1
     }
-    func update(link:String? = nil, mode:String = "auto", adding:String? = nil, connect:Bool = false) {
-        guard !syncing && !joined && phase != .testing && !managingService else { return }
+    func update(link:String? = nil, mode:String = "auto", adding:String? = nil, connect:Bool = false, automatic:Bool = false) {
+        guard !syncing && !joined && !phase.busy && !managingService, adding == nil || link != nil else { return }
         let activate = canChangeSource
         guard adding == nil || activate || online else { return }
         let initial = adding != nil && sources.isEmpty && activate ? preferences : nil
@@ -458,7 +518,9 @@ import Combine
                 refreshIfNeeded()
             }
             do {
-                let id = try await store.update(link:link,mode:mode)
+                let prior = sources.first?.current
+                let running = active?.id
+                let id = try await store.update(link:link,mode:mode,running:running)
                 do {
                     if let adding {
                         try store.add(id,name:adding,activate:activate,initial:initial)
@@ -467,7 +529,7 @@ import Combine
                         try store.promote(id, keeping:active?.id, replacingSource:link != nil)
                     }
                 } catch {
-                    try? Store.fm.removeItem(at:store.directory(id))
+                    if prior != id && running != id { try? Store.fm.removeItem(at:store.directory(id)) }
                     throw error
                 }
                 reload()
@@ -476,8 +538,14 @@ import Combine
                     notice = "订阅已保存，断开后可切换"
                 } else {
                     nextAuto = .distantPast
-                    notice = pending ? "新版已校验，重连后生效" : adding != nil ? "已保存并选中订阅，尚未连接" : "订阅已更新"
-                    if profile?.probeReplaced == true { notice? += " · 已替换自定义测速地址" }
+                    if pending { notice = nil }
+                    else if prior == id || running == id {
+                        if !automatic { notice = online ? "配置未变，已保留当前连接" : "已检查，配置未变" }
+                    }
+                    else {
+                        notice = adding != nil ? "已保存并选中订阅，尚未连接" : "订阅已更新"
+                        if profile?.probeReplaced == true { notice? += " · 已替换自定义测速地址" }
+                    }
                 }
             } catch {
                 self.error = explain(error) + (profile == nil ? "" : "，已保留原配置")

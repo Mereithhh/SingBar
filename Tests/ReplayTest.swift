@@ -18,6 +18,7 @@ import Darwin
         try demo(store)
         try await onboarding(store,port:args[3])
         try await launchOptions(store,port:args[3])
+        try await subscription(store,port:args[3])
         try await library(store)
         try await realCore(store,port:args[3])
     }
@@ -69,9 +70,9 @@ import Darwin
         let controller = await LocalPort.acceptsProxy(m.ports.1)
         precondition(proxy && !wrong && !controller)
         let original = m.active!
-        m.pending = true
+        m.pendingUpdate = SubscriptionUpdate(id:"test",running:m.profile,next:m.profile)
         m.handoff { _ in fatalError("pending profile must block a handoff") }
-        m.pending = false
+        m.pendingUpdate = nil
         precondition(m.online && m.active === original)
         desktop.dash.confirmTunnel = true
         desktop.windowWillClose(Notification(name:NSWindow.willCloseNotification))
@@ -101,6 +102,8 @@ import Darwin
         for await phase in m.$phase.values where phase == .on || phase == .off { break }
         precondition(m.online && m.canSwitchToTunnel)
         m.handoff { _ in fatalError("quit must cancel a queued handoff") }
+        m.update(link:uri)
+        precondition(!m.syncing)
         m.disconnect()
         for await phase in m.$phase.values where phase == .off { break }
         precondition(m.active == nil && store.prefs.link == .local)

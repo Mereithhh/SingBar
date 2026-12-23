@@ -100,7 +100,7 @@ struct Panel: View {
             Button("打开主窗口",action:openWindow).buttonStyle(.plain)
                 .font(.system(size:12,weight:.medium)).foregroundStyle(teal).keyboardShortcut("o")
             Spacer()
-            if model.pending { Text("重连后更新").font(.caption).foregroundStyle(.secondary) }
+            if model.pending { Text("订阅有更新").font(.caption).foregroundStyle(.secondary) }
             Button {
                 model.copyProxy()
             } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 24) }
@@ -224,12 +224,14 @@ struct Panel: View {
                 Text("· " + timestamp(profile.updated)).lineLimit(1).help("当前配置版本（新加坡时间）")
             }
             Spacer()
-            if model.profile?.local == true {
+            if model.pending {
+                Button("查看更新",action:openSubscription).buttonStyle(.plain).foregroundStyle(teal)
+            } else if model.profile?.local == true {
                 Button("管理配置",action:openSubscription).buttonStyle(.plain).foregroundStyle(teal)
             } else {
             Button { model.update() } label: {
                 Label(model.syncing ? "更新中" : "更新订阅", systemImage: "arrow.clockwise")
-            }.buttonStyle(.plain).foregroundStyle(teal).keyboardShortcut("r").disabled(model.profile == nil || model.syncing || model.phase == .testing)
+            }.buttonStyle(.plain).foregroundStyle(teal).keyboardShortcut("r").disabled(model.profile == nil || model.syncing || model.phase.busy || model.joined)
             }
         }.font(.system(size: 11.5)).foregroundStyle(.secondary).padding(.horizontal, 17).frame(height: 42)
     }

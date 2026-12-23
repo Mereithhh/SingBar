@@ -117,6 +117,10 @@ struct MainWindow: View {
                         if page == .flows && model.online && dash.page.live {
                             Text(String(dash.traffic.current.count)).font(.system(size:11,weight:.medium,design:.rounded))
                         }
+                        if page == .settings && model.pending {
+                            Circle().fill(Palette.green).frame(width:7,height:7)
+                                .help("新配置已校验，点此查看").accessibilityLabel("订阅有更新")
+                        }
                     }.padding(.horizontal,11).frame(height:36)
                         .foregroundStyle(dash.page == page ? Palette.green : Color.primary.opacity(0.78))
                         .background(dash.page == page ? Palette.green.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:9))

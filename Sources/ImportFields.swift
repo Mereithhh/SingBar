@@ -7,6 +7,7 @@ final class ImportDraft:ObservableObject {
     @Published var mode = "auto"
     @Published var content = ""
     @Published var deletion: SavedSource?
+    @Published var reconnect: SubscriptionUpdate?
     @Published var submitted = false
     func reset(_ next:String = "", name:String = "") {
         action = next; self.name = name; mode = "auto"

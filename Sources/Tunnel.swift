@@ -118,7 +118,7 @@ enum Tunnel {
         try require(encoded.count <= TunnelMessage.maxSize,"本地规则库过大")
         return encoded
     }
-    static func client(directory: URL, short: Bool) throws -> FileHandle {
+    static func checkedPacket(directory: URL, short: Bool) throws -> Data {
         try require(available,"请在设置中安装或修复整机服务")
         if previousVersion, let obs = try parse(directory.appendingPathComponent("config.json"))["outbounds"] as? [JSON] {
             for ob in obs {
@@ -127,7 +127,10 @@ enum Tunnel {
                     (ob["tls"] as? JSON)?["alpn"] == nil, "该协议需要在设置中升级整机服务，也可以先使用本机端口")
             }
         }
-        let encoded = try packet(directory:directory,short:short)
+        return try packet(directory:directory,short:short)
+    }
+    static func client(directory: URL, short: Bool) throws -> FileHandle {
+        let encoded = try checkedPacket(directory:directory,short:short)
         try Task.checkCancellation()
         let fd = socket(AF_UNIX,SOCK_STREAM,0)
         try require(fd >= 0,"无法建立本地连接")

@@ -76,8 +76,15 @@ import AppKit
         }
         let example = try ReplayDemo.make()
         for (name,page) in [("overview",Page.overview),("inspector",.overview),("flows",.flows),("flow-small",.flows),("all-flows",.flows),("related",.flows),("related-small",.flows),("policies",.policies),("settings",.settings),
-                            ("settings-small",.settings),("replay",.overview),("verified",.overview),("narrow",.overview)] {
+                            ("settings-small",.settings),("pending",.settings),("pending-small",.settings),
+                            ("replay",.overview),("verified",.overview),("narrow",.overview)] {
             dash.page = page
+            m.pendingUpdate = nil
+            if name.hasPrefix("pending") {
+                m.phase = .on
+                let next = Profile(groups:entries,primary:groups[0],nodeCount:13,ruleCount:45,updated:now.timeIntervalSince1970)
+                m.pendingUpdate = SubscriptionUpdate(id:"example",running:m.profile,next:next)
+            }
             if name == "inspector" { dash.inspecting = dash.traffic.current[0] }
             if name != "inspector" { dash.inspecting = nil }
             if page == .flows { dash.selected = name == "all-flows" ? nil : dash.traffic.current[0].id }
@@ -95,7 +102,7 @@ import AppKit
                 m.current["开发工具"] = "新加坡 01"; dash.traffic = example.traffic; dash.showPeak() }
             dash.example = m.online || page == .settings ? nil : example
             let view = NSHostingView(rootView:MainWindow(model:m,dash:dash))
-            view.appearance = NSAppearance(named:name == "verified" || name == "related-small" || name == "settings-small" ? .darkAqua : .aqua)
+            view.appearance = NSAppearance(named:name == "verified" || name == "related-small" || name == "settings-small" || name == "pending-small" ? .darkAqua : .aqua)
             let narrow = name == "narrow" || name.hasSuffix("-small")
             view.frame = NSRect(x:0,y:0,width:narrow ? 944 : 1100,height:narrow ? 624 : 706)
             view.layoutSubtreeIfNeeded()

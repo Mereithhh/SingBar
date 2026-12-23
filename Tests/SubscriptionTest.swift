@@ -1,0 +1,149 @@
+import AppKit
+
+extension ReplayTest {
+    // Replace the download only. Use the bundled converter, both validators,
+    // the actual index and an isolated local sing-box process throughout.
+    static func subscription(_ parent:Store,port:String) async throws {
+        let root = parent.root.appendingPathComponent("refresh")
+        let store = Store(root:root,bin:root.appendingPathComponent("bundle"))
+        try store.prepare()
+        let resources = store.sync.deletingLastPathComponent()
+        try Store.fm.createDirectory(at:resources,withIntermediateDirectories:true)
+        try Store.fm.createSymbolicLink(at:store.bin.appendingPathComponent("Helpers"),
+                                        withDestinationURL:parent.bin.appendingPathComponent("Helpers"))
+        try Store.fm.createSymbolicLink(at:resources.appendingPathComponent("real"),
+                                        withDestinationURL:parent.sync.deletingLastPathComponent())
+        let stub = """
+        require_relative 'real/sync'
+        class Fixture < Subscription
+          def download(uri, **options)
+            metadata(JSON.parse(File.read(File.join(@root,'headers'))))
+            File.read(File.join(@root,'body'))
+          end
+        end
+        abort unless ARGV.length == 2 || ARGV.drop(2) == ['--stdin','auto']
+        Fixture.new(ARGV[1],ARGV[0]).snapshot(link:ARGV[2] ? STDIN.read : nil,mode:ARGV[3] || 'auto')
+        """
+        try write(Data(stub.utf8),store.sync)
+        let a = "ss://aes-128-gcm:example@192.0.2.8:443#A"
+        let b = "ss://aes-128-gcm:example@192.0.2.9:443#B"
+        func response(_ body:String,used:Int = 100,hours:Int = 6) throws {
+            try write(Data(body.utf8),root.appendingPathComponent("body"))
+            try save(["subscription-userinfo":"download=\(used); total=1024",
+                      "profile-update-interval":String(hours)],root.appendingPathComponent("headers"))
+        }
+        try response(a)
+        let link = "https://example.org/subscription"
+        let first = try await store.update(link:link)
+        try store.add(first,name:"Example",initial:Preferences(choices:["节点选择":"A"],link:.local))
+        let m = Model(store,ports:(17897,19098))
+        var approvals = 0
+        let approval = m.afterApproval { _ in approvals += 1 }
+        m.saveWithoutConnecting()
+        approval()
+        precondition(approvals == 0)
+        precondition(m.setStartup(Startup(connect:.local)))
+        m.toggle()
+        for await phase in m.$phase.values where phase == .on || phase == .off { break }
+        guard let original = m.active, m.online else { fatalError("local proxy") }
+        defer { m.active?.stop() }
+        let fd = openEcho(port); defer { close(fd) }
+        func refresh(automatic:Bool = false) async {
+            m.update(automatic:automatic)
+            for await busy in m.$syncing.values where !busy { break }
+            precondition(m.online && m.error == nil && m.startup.connect == .local)
+        }
+        try response(a,used:200,hours:24)
+        await refresh()
+        precondition(!m.pending && m.profile?.quota?["download"] == 200 && m.profile?.refreshHours == 24)
+        precondition(m.active === original && store.index?.current == first && !m.canUndo && m.canSwitchToTunnel)
+        echo(fd)
+        try response(b)
+        await refresh(automatic:true)
+        precondition(m.pending && !m.canSwitchToTunnel && m.profile?.nodeCount == 1)
+        let stale = m.pendingUpdate!.id
+        await refresh()
+        precondition(m.pendingUpdate?.id == stale && store.index?.previous == first)
+        echo(fd)
+        try response(a)
+        await refresh(automatic:true)
+        precondition(m.active === original && !m.pending && store.index?.current == first && store.index?.previous == stale)
+        try response(b + "\n" + b.replacingOccurrences(of:"#B",with:"#C"))
+        await refresh()
+        let next = m.pendingUpdate!
+        precondition(next.summary.contains("1 → 2") && m.active === original && m.canApplyUpdate)
+        m.applyUpdate(stale)
+        precondition(!m.syncing)
+        // A damaged pending file must never take the live core down.
+        let file = try store.directory(next.id).appendingPathComponent("profile.json")
+        let intact = try Data(contentsOf:file)
+        try write(Data("{}".utf8),file)
+        m.applyUpdate(next.id)
+        for await busy in m.$syncing.values where !busy { break }
+        precondition(m.error != nil && m.online && m.active === original)
+        echo(fd)
+        try write(intact,file)
+        m.applyUpdate(next.id)
+        for await busy in m.$syncing.values where !busy { break }
+        for await phase in m.$phase.values where phase == .on { break }
+        precondition(m.active?.id == next.id && !m.pending && m.profile?.nodeCount == 2)
+        precondition(m.current["节点选择"] == "B" && !original.isRunning && store.index?.previous == first)
+        close(openEcho(port))
+        try response(a)
+        await refresh()
+        let failed = m.pendingUpdate!.id
+        var attempts = 0
+        m.applyUpdate(failed) { session in
+            attempts += 1
+            precondition(session.settings.link == .local && session.id == failed)
+            throw Failure("模拟启动失败")
+        }
+        for await busy in m.$syncing.values where !busy { break }
+        for await phase in m.$phase.values where phase == .on { break }
+        precondition(attempts == 1 && m.error?.contains("已恢复上版配置") == true && !m.pending)
+        precondition(m.active?.id == next.id && store.index?.current == next.id && store.index?.previous == failed)
+        precondition(!m.managingService && m.startup.connect == .local && m.current["节点选择"] == "B")
+        close(openEcho(port))
+        m.disconnect()
+        for await phase in m.$phase.values where phase == .off { break }
+        try response(b + "\n" + b.replacingOccurrences(of:"#B",with:"#C"))
+        let candidate = try await store.update(link:link)
+        precondition(candidate != next.id)
+        let old = try store.directory(next.id), new = try store.directory(candidate)
+        let data = Data("SRS-1".utf8)
+        try write(data,old.appendingPathComponent("rules-0.srs"))
+        func matches() throws -> Bool { try store.mergeRefresh(candidate,into:next.id) }
+        var same = try matches()
+        precondition(!same)
+        try write(Data("SRS-2".utf8),new.appendingPathComponent("rules-0.srs"))
+        same = try matches()
+        precondition(!same)
+        try write(data,new.appendingPathComponent("rules-0.srs"))
+        let meta = new.appendingPathComponent("meta.json")
+        var contents = try parse(meta)
+        contents["ruleFiles"] = ["fixture":["etag":"updated"]]
+        let groups = contents["groups"]
+        contents["groups"] = []
+        try write(try JSONSerialization.data(withJSONObject:contents),meta)
+        same = try matches()
+        precondition(!same)
+        contents["groups"] = groups
+        try write(try JSONSerialization.data(withJSONObject:contents),meta)
+        same = try matches()
+        let updated = try parse(old.appendingPathComponent("meta.json"))
+        precondition(same && (updated["ruleFiles"] as? JSON)?["fixture"] != nil)
+        precondition(store.index?.previous == failed && !Store.fm.fileExists(atPath:new.path))
+        let legacy = Store(root:root.appendingPathComponent("legacy"),bin:store.bin)
+        try legacy.prepare()
+        for file in ["body","headers"] {
+            try Store.fm.copyItem(at:root.appendingPathComponent(file),to:legacy.root.appendingPathComponent(file))
+        }
+        let initial = try await legacy.update(link:link)
+        try legacy.promote(initial)
+        try Store.fm.moveItem(at:legacy.directory(initial).appendingPathComponent("source.json"),
+                              to:legacy.root.appendingPathComponent("source.json"))
+        let reused = try await legacy.update()
+        precondition(reused == initial)
+        print("refresh: same socket, quota, pending edit/revert, stale action, preflight, real reconnect, startup recovery and rule bytes OK")
+    }
+}

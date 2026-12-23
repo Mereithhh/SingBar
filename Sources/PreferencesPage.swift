@@ -194,6 +194,12 @@ private struct SubscriptionSettings: View {
                       primaryButton:.destructive(Text("移除")) { model.changeSource { try model.store.removeSource(item.id) } },
                       secondaryButton:.cancel(Text("取消")))
             }
+            .alert(item:$draft.reconnect) { update in
+                Alert(title:Text("应用新配置并重连？"),
+                      message:Text("\(update.summary)\n当前连接会中断，正在下载的文件可能需要重新下载。新配置启动失败时，将尝试恢复一次上版配置。"),
+                      primaryButton:.default(Text("应用并重连")) { model.applyUpdate(update.id) },
+                      secondaryButton:.cancel(Text("稍后再说")))
+            }
             .onChange(of:model.syncing) { _,running in
                 if !running && draft.submitted {
                     draft.submitted = false
@@ -219,14 +225,28 @@ private struct SubscriptionSettings: View {
                 Text("原测速地址已替换为 www.gstatic.com/generate_204，自动选线结果可能不同。").captionLabel()
             }
             if let q = p.quota { quota(q) }
-            HStack {
-                Text(model.pending ? "已验证新版本，重连后生效" : model.updateText + (p.local == true ? " · 本地配置" : " · 每 \(p.refreshHours ?? 12) 小时更新")).captionLabel()
-                Spacer()
-                if model.canUndo {
-                    Button("回退上一版") { model.rollback() }.disabled(!model.canChangeSource)
+            if let update = model.pendingUpdate {
+                Divider()
+                HStack(spacing:12) {
+                    VStack(alignment:.leading,spacing:5) {
+                        Label("新配置已校验",systemImage:"checkmark.seal.fill").font(.headline).foregroundStyle(Palette.green)
+                        Text(update.summary).monospacedDigit()
+                        Text("可等下载结束再重连。下次连接会使用新配置。").captionLabel()
+                    }
+                    Spacer()
+                    Button("应用并重连…") { draft.reconnect = update }
+                        .disabled(!model.canApplyUpdate).buttonStyle(.borderedProminent)
                 }
-                if p.local != true && !model.pending {
-                    Button("立即更新") { model.update() }.keyboardShortcut("r").disabled(busy)
+            } else {
+                HStack {
+                    Text(model.updateText + (p.local == true ? " · 本地配置" : " · 每 \(p.refreshHours ?? 12) 小时更新")).captionLabel()
+                    Spacer()
+                    if model.canUndo {
+                        Button("回退上一版") { model.rollback() }.disabled(!model.canChangeSource)
+                    }
+                    if p.local != true {
+                        Button("立即更新") { model.update() }.keyboardShortcut("r").disabled(busy)
+                    }
                 }
             }
         }.padding(14).background(Palette.green.opacity(0.065),in:RoundedRectangle(cornerRadius:12))

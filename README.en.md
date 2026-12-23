@@ -57,6 +57,8 @@ The chart uses network interface counters when disconnected and core traffic whe
 
 SingBar converts supported inputs locally. Each source has separate preferences and a previous version for rollback. The selected remote source refreshes every 12 hours by default. Server-provided intervals, usage and expiry are supported. Switch sources while disconnected.
 
+**Mid-download?** Refreshing a subscription leaves active transfers alone. Changes to usage, expiry or refresh intervals alone keep the current and previous versions intact. If the configuration changes, open **查看更新** in the menu bar to [review the counts](docs/pending.png). Wait until your download finishes, then choose **应用并重连…** or let the next connection pick up the change. Reconnecting interrupts existing connections. If the new engine fails to start through this button, SingBar tries once to reconnect with the prior configuration. Successful startup does not verify internet access through every node.
+
 - Plain or Base64 lists of common Shadowsocks, VLESS, VMess, Trojan, TUIC and Hysteria2 links.
 - Clash YAML with inline nodes, basic selectors, automatic groups, ordered fallback and common domain, port, network and IP rules.
 - A subset of sing-box JSON outbounds and routing. SingBar supplies its own listeners, controller, system DNS and probe target.

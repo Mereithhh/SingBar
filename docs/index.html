@@ -38,7 +38,7 @@
           看 15 秒演示
         </a>
       </div>
-      <p class="spec">macOS 14+ · Apple 芯片与 Intel 通用 · DMG</p>
+      <p class="spec">macOS 14+ · Apple 芯片与 Intel 通用 · 约 35 MB</p>
       <p class="spec">使用临时签名，尚未通过 Apple 公证 · <a href="#trust">首次打开说明</a></p>
     </div>
     <figure>
@@ -50,7 +50,7 @@
           <a href="overview.png" aria-current="true" data-note="实时概览中的下载曲线和连接排行">实时流量</a>
           <a href="related.png" data-note="查看 Safari 的上下行合计和每条连接的出口">应用分流</a>
           <a href="verified.png" data-note="通过新连接验证切换后的出口">换线验证</a>
-          <a href="settings.png" data-note="查看订阅用量、到期时间和自动连接选项">订阅管理</a>
+          <a href="pending.png" data-note="查看用量和配置变化，等下载结束再重连">订阅管理</a>
         </div>
         <span class="legend" aria-live="polite">实时概览中的下载曲线和连接排行 · 示例数据</span>
       </figcaption>
@@ -89,6 +89,11 @@
         <summary>怎么查看一个应用占了多少带宽？</summary>
         <p>打开「连接与分流」，点一条已识别的连接，选「查看相关连接 → 只看此应用」。列表上方会合计同名应用的下载和上传速率。也可以按目标或出口筛选。未识别的连接和两次采样之间结束的短连接可能漏掉。</p>
         <p><a href="related.png">查看 Safari 示例</a> · <a href="https://github.com/Mereithhh/SingBar/blob/main/docs/measurements.md">查看性能实测</a></p>
+      </details>
+      <details>
+        <summary>下载到一半，订阅更新会断线吗？</summary>
+        <p>刷新时原连接会继续工作。只有用量、到期时间或刷新间隔变了，无需重连。配置有变化时，点菜单栏的「查看更新」，等下载完成再点「应用并重连…」。也可以等下次连接时生效。</p>
+        <p>重连会中断已有连接。点「应用并重连」后，如果新版启动失败，SingBar 会尝试用上版配置重新连接一次。<a href="pending.png">查看更新界面</a></p>
       </details>
       <details>
         <summary>能用我已有的订阅吗？</summary>
