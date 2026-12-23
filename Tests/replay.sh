@@ -16,6 +16,10 @@ class Echo(socketserver.BaseRequestHandler):
         with self.request as sock:
             sock.settimeout(15)
             while data:=sock.recv(1024):
+                if data == b'\x05\x01\x00':
+                    # Refuse SOCKS authentication on this non-proxy listener.
+                    sock.sendall(b'\x05\xff')
+                    return
                 if data==b'D':
                     block=b'x' * 65536
                     for _ in range(80):

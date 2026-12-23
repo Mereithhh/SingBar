@@ -57,11 +57,52 @@ import Darwin
         let running = try parse(m.active!.directory.appendingPathComponent("config.json"))
         let ins = running["inbounds"] as! [JSON]
         precondition(ins.count == 1 && ins[0]["type"] as? String == "mixed")
+        let waiting = try await m.controller!.frame()
+        precondition(waiting.rows.isEmpty && waiting.totals == .zero)
         let fd = openEcho(port)
         close(fd)
+        precondition(m.statusText == "本机代理就绪" && m.endpoint == "127.0.0.1:17897")
+        let proxy = await LocalPort.acceptsProxy(m.ports.0)
+        let wrong = await LocalPort.acceptsProxy(Int(port)!) // The test server refuses SOCKS negotiation.
+        let controller = await LocalPort.acceptsProxy(m.ports.1)
+        precondition(proxy && !wrong && !controller)
+        let original = m.active!
+        m.pending = true
+        m.handoff { _ in fatalError("pending profile must block a handoff") }
+        m.pending = false
+        precondition(m.online && m.active === original)
+        desktop.dash.confirmTunnel = true
+        desktop.windowWillClose(Notification(name:NSWindow.willCloseNotification))
+        precondition(!desktop.dash.confirmTunnel)
+        // Inject the privileged boundary only. Stop and restore the real local core.
+        m.handoff { next in
+            precondition(!original.isRunning && next.settings.link == .tun && store.prefs.link == .local)
+            throw Failure("测试未授权")
+        }
+        for await phase in m.$phase.values where phase == .on { break }
+        precondition(m.active !== original && m.link == .local && m.error?.contains("已恢复本机代理") == true)
+        precondition(m.online && m.active!.ready && store.prefs.link == .local && !m.managingService)
+        close(openEcho(port))
+        m.handoff { next in
+            precondition(next.settings.link == .tun && store.prefs.link == .local)
+            return [:] // Never call the system helper or create a real TUN in tests.
+        }
+        for await phase in m.$phase.values where phase == .on { break }
+        precondition(m.link == .tun && !m.canSwitchToTunnel && store.prefs.link == .tun && m.statusText == "整机已连接")
         m.disconnect()
         for await phase in m.$phase.values where phase == .off { break }
         precondition(m.active == nil && !m.connectAfterImport)
+        let stopped = await LocalPort.acceptsProxy(m.ports.0)
+        precondition(!stopped)
+        m.setLink(.local)
+        m.toggle()
+        for await phase in m.$phase.values where phase == .on || phase == .off { break }
+        precondition(m.online && m.canSwitchToTunnel)
+        m.handoff { _ in fatalError("quit must cancel a queued handoff") }
+        m.disconnect()
+        for await phase in m.$phase.values where phase == .off { break }
+        precondition(m.active == nil && store.prefs.link == .local)
+        print("SOCKS5 vs TCP, pending changes, real local restart on simulated TUN failure, commit and quit OK")
         print("first run: invalid input, save only, close during check, remembered mode and automatic loopback echo OK")
     }
     static func library(_ parent:Store) async throws {

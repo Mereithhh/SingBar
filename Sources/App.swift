@@ -17,13 +17,14 @@ import Combine
         popover.behavior = .transient
         popover.animates = false
         popover.delegate = self
-        observation = model.$phase.sink { phase in
+        observation = model.$phase.sink { [weak model] phase in
+            let status = phase == .on ? (model?.link == .local ? "本机代理就绪" : "整机已连接") : phase.rawValue
             let name = phase == .on ? "network.badge.shield.half.filled" : phase.busy ? "ellipsis.circle" : "point.3.connected.trianglepath.dotted"
-            let symbol = NSImage(systemSymbolName: name, accessibilityDescription: "SingBar · " + phase.rawValue) ?? NSImage(systemSymbolName: "network", accessibilityDescription: "SingBar")
+            let symbol = NSImage(systemSymbolName: name, accessibilityDescription: "SingBar · " + status) ?? NSImage(systemSymbolName: "network", accessibilityDescription: "SingBar")
             if phase == .on {
                 button.image = symbol?.withSymbolConfiguration(.init(paletteColors: [.systemMint, .systemTeal]))
             } else { button.image = symbol }
-            button.toolTip = "SingBar · " + phase.rawValue
+            button.toolTip = "SingBar · " + status
         }
         if let migration {
             item.isVisible = false

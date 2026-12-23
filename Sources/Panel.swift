@@ -102,10 +102,7 @@ struct Panel: View {
             Spacer()
             if model.pending { Text("重连后更新").font(.caption).foregroundStyle(.secondary) }
             Button {
-                let board = NSPasteboard.general
-                board.clearContents()
-                board.setString("http://127.0.0.1:7897", forType: .string)
-                model.notice = "已复制本机代理地址"
+                model.copyProxy()
             } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 24) }
             .buttonStyle(.plain).help("复制本机代理地址").accessibilityLabel("复制本机代理地址")
             Menu {

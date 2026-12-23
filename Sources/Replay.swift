@@ -26,8 +26,7 @@ struct Contribution: Equatable, Identifiable {
     let rate:Transfer
     var id:String { row.id }
     static let limit = 5
-    static func collect(_ before:[Connection],previous:[Int],rows:inout [Connection],from start:Date,to end:Date,
-                        recognized:[String:AppMatch]) -> [Contribution] {
+    static func collect(_ before:[Connection],previous:[Int],rows:inout [Connection],from start:Date,to end:Date) -> [Contribution] {
         let delta = end.timeIntervalSince(start)
         typealias Entry = (index:Int,order:Double,bytes:Transfer)
         var down = [Entry](), up = [Entry]()
@@ -57,9 +56,7 @@ struct Contribution: Equatable, Identifiable {
         var kept = Set<Int>()
         return (down + up).compactMap { i,_,bytes in
             guard kept.insert(i).inserted else { return nil }
-            var row = rows[i]
-            if let app = recognized[row.id], app.start == row.started { row.matchedApp = app.name }
-            return Contribution(row:row,rate:bytes/delta)
+            return Contribution(row:rows[i],rate:bytes/delta)
         }
     }
 }

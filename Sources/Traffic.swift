@@ -237,6 +237,13 @@ struct Traffic {
     mutating func append(_ frame: Frame) {
         let delta = frame.time.timeIntervalSince(last ?? frame.time)
         if let last, frame.time <= last { return }
+        if last == nil && recognized.isEmpty && recent.isEmpty {
+            current = frame.rows
+            totals = frame.totals
+            last = frame.time
+            continuous = true
+            return
+        }
         // One ID lookup per old row handles both replay and recently closed connections.
         var indices = [String:Int](minimumCapacity:frame.rows.count)
         for i in frame.rows.indices { indices[frame.rows[i].id] = i }
@@ -256,8 +263,21 @@ struct Traffic {
             if !ended.isEmpty { recent = Array((ended + recent).prefix(256)) }
         }
         var rows = frame.rows
+        // The frame already has an ID index. Apply just the matched names
+        // before collecting leaders, without rebuilding a dictionary per tick.
+        if !recognized.isEmpty {
+            var expired = [String]()
+            for (id,hit) in recognized {
+                guard let j = indices[id], rows[j].started == hit.start else {
+                    expired.append(id)
+                    continue
+                }
+                if rows[j].process.isEmpty { rows[j].matchedApp = hit.name }
+            }
+            for id in expired { recognized.removeValue(forKey:id) }
+        }
         if continuous, let last, delta > 0 && delta < 3.5 && frame.totals.down >= totals.down && frame.totals.up >= totals.up {
-            let leaders = Contribution.collect(current,previous:previous,rows:&rows,from:last,to:frame.time,recognized:recognized)
+            let leaders = Contribution.collect(current,previous:previous,rows:&rows,from:last,to:frame.time)
             samples.append(.init(time:frame.time,rate:(frame.totals - totals) / delta,leaders:leaders))
         }
         continuous = true
@@ -266,12 +286,9 @@ struct Traffic {
         totals = frame.totals
         last = frame.time
         current = rows
-        if !recognized.isEmpty {
-            recognized = recognized.filter { indices[$0.key] != nil }
-            attachNames()
-        }
     }
     mutating func identify(_ matches:[String:AppMatch]) {
+        guard !matches.isEmpty else { return }
         recognized.merge(matches) { _,new in new }
         attachNames()
     }

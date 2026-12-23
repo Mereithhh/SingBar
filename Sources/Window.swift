@@ -71,7 +71,7 @@ struct MainWindow: View {
                 }
                 switch dash.page {
                 case .overview:
-                    Overview(model:model,dash:example ?? dash)
+                    Overview(model:model,dash:example ?? dash) { dash.confirmTunnel = true }
                 case .flows:
                     HStack(spacing:12) {
                         FlowList(dash:dash,online:model.online)
@@ -90,6 +90,14 @@ struct MainWindow: View {
                 dash.groupID = nil; dash.change = nil; dash.example = nil
             }
             .onChange(of:model.phase) { _,_ in dash.example = nil }
+            .alert("切换到整机 TUN？",isPresented:$dash.confirmTunnel) {
+                Button("保留本机代理",role:.cancel) {}
+                Button(model.serviceInstalled ? "切换并重连" : "授权安装并切换") { model.switchToTunnel() }
+                    .disabled(!model.canSwitchToTunnel)
+            } message: {
+                Text("整台 Mac 的流量将按当前路由模式分流，已有连接会中断。请先退出其他隧道客户端。"
+                     + (model.serviceInstalled ? "" : "首次安装服务需要管理员批准，取消授权会保留本机代理。"))
+            }
     }
     private var sidebar: some View {
         VStack(alignment:.leading,spacing:5) {
@@ -145,7 +153,8 @@ struct MainWindow: View {
             }
             Divider().padding(.vertical,10)
             HStack(spacing:7) {
-                Circle().fill(model.online ? Palette.green : Color.secondary).frame(width:8,height:8)
+                Circle().fill(model.online ? (model.offline || model.unavailable ? Color.orange : Palette.green) : Color.secondary)
+                    .frame(width:8,height:8)
                 Text(model.statusText).fontWeight(.semibold)
             }.padding(.horizontal,8)
             if example != nil {
@@ -154,6 +163,15 @@ struct MainWindow: View {
                 Picker("连接方式",selection:Binding(get:{model.link},set:model.setLink)) {
                     ForEach(Link.allCases,id:\.self) { link in Text(link.rawValue).tag(link) }
                 }.labelsHidden().pickerStyle(.menu).frame(maxWidth:.infinity).padding(.vertical,6)
+            } else if model.online && model.link == .local {
+                Menu {
+                    Button("复制 HTTP 地址") { model.copyProxy() }
+                    Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
+                    Divider()
+                    Button("改用整机 TUN…") { dash.confirmTunnel = true }.disabled(!model.canSwitchToTunnel)
+                } label: {
+                    Text(model.endpoint).font(.system(size:11,design:.monospaced))
+                }.frame(height:34).help("复制应用代理地址或切换连接方式")
             } else {
                 Text(model.subtitle).font(.system(size:11)).foregroundStyle(.secondary)
                     .lineLimit(2).frame(height:34).padding(.horizontal,7)

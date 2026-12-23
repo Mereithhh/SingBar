@@ -39,7 +39,7 @@
         </a>
       </div>
       <p class="spec">macOS 14+ · Apple 芯片与 Intel · 35.2 MB</p>
-      <p class="spec">v1.9.1 尚未通过 Apple 公证 · <a href="#trust">首次打开说明</a></p>
+      <p class="spec">使用临时签名，尚未通过 Apple 公证 · <a href="#trust">首次打开说明</a></p>
     </div>
     <figure>
       <a id="enlarge" href="overview.png" aria-label="查看大图">
@@ -76,8 +76,9 @@
         <p>这个版本没有 Apple Developer ID 签名或公证。如果仅提示无法验证开发者或无法检查恶意软件，请确认下载来源可信，再按照 <a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a>，在「系统设置 → 隐私与安全性」中查看「仍要打开」。遇到已损坏或恶意软件警告，请停止。</p>
       </details>
       <details>
-        <summary>已连接，为什么浏览器还没走代理？</summary>
-        <p>默认「仅本机端口」只提供 HTTP 和 SOCKS5 代理，需要在目标应用中设置 <code>127.0.0.1:7897</code>。要让整台 Mac 按规则分流，请先退出其他隧道客户端，再选「整机 TUN」。首次安装服务需要管理员确认，日常连接复用授权。升级、修复和卸载服务时需要再次确认。</p>
+        <summary>本机代理就绪，为什么浏览器还没走代理？</summary>
+        <p>默认只在本机提供 HTTP 和 SOCKS5 代理。点左下角的 <code>127.0.0.1:7897</code> 复制地址，粘贴到目标应用的代理设置里。要让整台 Mac 按规则分流，请先退出其他隧道客户端，然后选「改用整机 TUN…」。首次安装服务需要管理员确认，日常连接复用授权。升级、修复和卸载服务时需要再次确认。</p>
+        <p><a href="local.png">查看应用中的操作位置</a></p>
       </details>
       <details>
         <summary>能用我已有的订阅吗？</summary>

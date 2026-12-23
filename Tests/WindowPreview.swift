@@ -99,6 +99,19 @@ import AppKit
             view.cacheDisplay(in:view.bounds,to:rep)
             try rep.representation(using:.png,properties:[:])!.write(to:dst.appendingPathComponent(name+".png"))
         }
+        // No live user data or system network changes. Exercise first-use empty states.
+        m.preferences.link = .local
+        m.phase = .on
+        for small in [false,true] {
+            let local = Dashboard()
+            let host = NSHostingView(rootView:MainWindow(model:m,dash:local))
+            host.appearance = NSAppearance(named:small ? .darkAqua : .aqua)
+            host.frame = NSRect(x:0,y:0,width:small ? 944 : 1100,height:small ? 624 : 706)
+            host.layoutSubtreeIfNeeded()
+            let rep = host.bitmapImageRepForCachingDisplay(in:host.bounds)!
+            host.cacheDisplay(in:host.bounds,to:rep)
+            try rep.representation(using:.png,properties:[:])!.write(to:dst.appendingPathComponent(small ? "local-dark.png" : "local.png"))
+        }
         m.phase = .off
         let device = Dashboard(monitorDevice:true)
         var total = Transfer.zero

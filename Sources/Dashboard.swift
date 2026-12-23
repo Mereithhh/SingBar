@@ -73,6 +73,7 @@ struct RouteRule: Identifiable {
     @Published var seconds = 60
     @Published var paused = false { didSet { reconcile() } }
     @Published var samplingError: String?
+    @Published var confirmTunnel = false
     @Published var sortBy = SortKey.down
     @Published var descending = true
     @Published var chartMode = ChartMode.both
@@ -117,6 +118,7 @@ struct RouteRule: Identifiable {
     private var generation = 0
 
     func bind(_ source: Controller?) {
+        if confirmTunnel { confirmTunnel = false }
         guard api?.token != source?.token else { return }
         api = source
         sessionRevision += 1
@@ -170,6 +172,7 @@ struct RouteRule: Identifiable {
         else { exitFilter = bucket }
     }
     func closeWindow() {
+        if confirmTunnel { confirmTunnel = false }
         sessionRevision += 1
         visible = false
         replay = nil; inspecting = nil; change = nil; example = nil

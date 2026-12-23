@@ -55,6 +55,28 @@ import SwiftUI
                 continue
             }
             let sources = try files.map { try Data(contentsOf:$0) }
+#if !LEGACY_TABLE
+            // Isolate the MainActor frame merge from JSON decoding. Reuse the
+            // same input, with no names, a few matches and every missing name.
+            let start = Date(timeIntervalSince1970:1800000000)
+            let firstFrame = try Frame(bytes:sources[0],at:start)
+            let nextFrame = try Frame(bytes:sources[1],at:start.addingTimeInterval(1))
+            for limit in [0,12,count] {
+                var base = Traffic()
+                base.append(firstFrame)
+                let matches = base.current.filter { $0.process.isEmpty }.prefix(limit)
+                base.identify(Dictionary(uniqueKeysWithValues:matches.map {
+                    ($0.id,AppMatch(name:"Browser",start:$0.started))
+                }))
+                let timing = measure(80) { _ in
+                    var traffic = base
+                    traffic.append(nextFrame)
+                    return traffic.current.count + (traffic.latest?.leaders.count ?? 0)
+                }
+                print("n=\(count) matched=\(matches.count) merge=\(timing)")
+            }
+            if CommandLine.arguments.contains("--merge-only") { continue }
+#endif
             let dash = dashboard()
             let iterations = 32
             var tick = 0

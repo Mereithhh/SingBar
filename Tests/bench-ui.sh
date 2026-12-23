@@ -13,8 +13,13 @@ for flag in "$@"; do
             git archive v1.7.1 Sources Helper | tar -x -C "$root"
             flags+=(-D LEGACY_TABLE)
             ;;
+        --baseline-1.9.1)
+            root="$tmp/reference-1.9.1"
+            mkdir -p "$root"
+            git archive v1.9.1 Sources Helper | tar -x -C "$root"
+            ;;
         --render) flags+=(-D RENDER) ;;
-        *) echo "usage: $0 [--baseline] [--render]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--baseline | --baseline-1.9.1] [--render]" >&2; exit 2 ;;
     esac
 done
 files=()

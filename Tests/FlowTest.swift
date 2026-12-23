@@ -86,6 +86,16 @@ extension ReplayTest {
         let empty = try Frame(bytes:Data(#"{"downloadTotal":0,"uploadTotal":0,"connections":null}"#.utf8))
         precondition(empty.rows.isEmpty)
         precondition((try? Frame(bytes:Data(#"{"downloadTotal":0,"uploadTotal":0}"#.utf8))) == nil)
+        let observed = dash.traffic.current.first!
+        dash.traffic.identify([observed.id:AppMatch(name:"Local App",start:observed.started)])
+        try receive(8,[flow(3,12,1),flow(2,10000,1020,"本地网络")])
+        precondition(dash.traffic.current[1].app == "Local App")
+        precondition(dash.traffic.latest!.leaders.first { $0.id == "2" }?.row.app == "Local App")
+        dash.traffic.interrupt()
+        try receive(18,[flow(2,12000,1200)])
+        precondition(dash.traffic.current[0].app == "Local App" && dash.traffic.current[0].rate == nil)
+        try receive(19,[flow(2,1,1,start:19)])
+        precondition(dash.traffic.current[0].app.isEmpty && dash.traffic.knownApp(observed) == nil)
         print("live rates, unknown vs idle, filters, custom direct tags, selection, cache invalidation and replay identity OK")
     }
 

@@ -25,6 +25,12 @@ To upgrade, disconnect and quit the old version, then replace the app in its ori
 2. The first import defaults to **仅本机端口** for a local HTTP or SOCKS5 proxy. Point your chosen app at `127.0.0.1:7897`. For system routing, quit other tunnel clients and choose **整机 TUN**. Installing the helper requires administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
 3. Press ⌘↩ to validate and connect. Select **仅保存** to save without connecting. Closing the window during validation cancels the pending connection. Manage additional subscriptions under **订阅与设置**.
 
+### Why is my browser still using its usual connection?
+
+**本机代理就绪** means the local port passed a SOCKS5 handshake. This check never contacts a remote server. Copy the HTTP or SOCKS5 endpoint from the overview or the lower-left port menu, set it in your app and make a new request.
+
+For system routing, quit other tunnel clients, choose **改用整机 TUN…** and confirm. The local listener stays up during first-time authorization. Switching interrupts existing connections. If the tunnel fails to start, SingBar tries once to restore local mode. It only saves the new mode after a successful switch.
+
 ## Follow a request
 
 ![Live rates, an active connection and its routing decision](docs/flows.png)

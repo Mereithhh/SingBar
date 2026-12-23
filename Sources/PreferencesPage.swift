@@ -13,8 +13,9 @@ struct PreferencesPage: View {
                     }.pickerStyle(.segmented).labelsHidden().frame(width:270).disabled(model.phase != .off)
                     Text("整机 TUN 接管系统流量。仅本机端口模式不改系统网络，支持 HTTP 与 SOCKS5。").foregroundStyle(.secondary)
                     HStack {
-                        Text("127.0.0.1:7897").font(.system(size:13,design:.monospaced))
-                        Button("复制地址") { copyValue("http://127.0.0.1:7897"); model.notice = "已复制本机代理地址" }
+                        Text(model.endpoint).font(.system(size:13,design:.monospaced))
+                        Button("复制 HTTP 地址") { model.copyProxy() }
+                        Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
                         Spacer()
                         Button("整机短测（自动断开）") { model.testTunnel() }
                             .disabled(model.phase != .off || model.profile == nil || model.syncing)

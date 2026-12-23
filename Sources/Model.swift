@@ -48,7 +48,7 @@ import Combine
     @Published var unavailable = false
     var statusText: String {
         guard online else { return phase.rawValue }
-        return offline ? "网络不可用" : unavailable ? "线路未响应" : phase.rawValue
+        return offline ? "网络不可用" : unavailable ? "线路未响应" : link == .local ? "本机代理就绪" : "整机已连接"
     }
     private var refreshTimer: Timer?
     var checkTimer: Timer?
@@ -72,7 +72,7 @@ import Combine
     var canToggle: Bool { !managingService && phase != .stopping && (phase != .off || (profile != nil && !applying && !syncing)) }
     var actionTitle: String {
         switch phase {
-        case .on: return "断开连接"
+        case .on: return link == .local ? "关闭本机代理" : "断开连接"
         case .starting, .testing: return "取消"
         case .stopping: return "正在断开"
         case .off: return managingService ? "正在处理…" : (link == .tun && !serviceInstalled ? "授权并连接" : "连接")
@@ -85,15 +85,20 @@ import Combine
         return formatter.string(from:Date(timeIntervalSince1970:profile?.updated ?? 0))
     }
     var online: Bool { phase == .on }
-    var link: Link { phase == .testing ? .tun : preferences.link }
+    var link: Link { phase == .testing ? .tun : active?.settings.link ?? preferences.link }
+    var endpoint:String { "127.0.0.1:\(ports.0)" }
+    func copyProxy(socks:Bool = false) {
+        copyValue((socks ? "socks5://" : "http://") + endpoint)
+        notice = socks ? "已复制 SOCKS5 代理地址" : "已复制 HTTP 代理地址"
+    }
     var primary: Group? { profile?.sorted.first }
     var subtitle: String {
         if online && offline { return "等待网络恢复" }
         if phase == .testing { return "12 秒内自动断开" }
         if phase == .starting { return link == .tun ? "正在创建整机隧道" : "正在检查本地端口" }
         if phase == .stopping { return "正在关闭内核" }
-        if online { return link == .tun ? "整机 TUN  ·  127.0.0.1:7897" : "仅监听 127.0.0.1:7897" }
-        return link == .tun ? (serviceReady ? "整机服务已就绪" : serviceInstalled ? "整机服务待修复" : "首次需安装整机服务") : "应用需自行指定 127.0.0.1:7897"
+        if online { return link == .tun ? "整机 TUN  ·  " + endpoint : "仅已配置代理的应用生效" }
+        return link == .tun ? (serviceReady ? "整机服务已就绪" : serviceInstalled ? "整机服务待修复" : "首次需安装整机服务") : "应用需自行指定 " + endpoint
     }
     func reload() {
         let idx = store.index
@@ -191,7 +196,8 @@ import Combine
         do { try save(preferences, store.prefsURL) } catch { self.error = "本次选择无法保存" }
     }
     func manageService(remove: Bool = false, then completion: (() -> Void)? = nil) {
-        guard (phase == .off || (joined && !remove)) && !managingService else { return }
+        // Installing before the handoff keeps the local proxy up if the user declines.
+        guard (phase == .off || (!remove && (joined || canSwitchToTunnel))) && !managingService else { return }
         managingService = true
         error = nil; notice = nil
         Task {
@@ -246,23 +252,66 @@ import Combine
             }
         }
     }
+    private var conflictsWithTunnel:Bool {
+        NSWorkspace.shared.runningApplications.contains {
+            $0.bundleIdentifier?.lowercased().contains("clash-verge") == true
+        }
+    }
+    private var afterStop: (() -> Void)?
+    private var approvalRevision = 0
+    var canSwitchToTunnel:Bool {
+        online && link == .local && !joined && !pending && !managingService && !syncing && !applying
+    }
+    func switchToTunnel() {
+        guard canSwitchToTunnel, let session = active else { return }
+        guard !conflictsWithTunnel else { error = "请先退出 Clash Verge，当前本机代理已保留"; return }
+        let revision = approvalRevision
+        guard ensureService(retry:{ [weak self,weak session] in
+            guard let self, let session, self.active === session, self.approvalRevision == revision else { return }
+            self.switchToTunnel()
+        }) else { return }
+        handoff { try await $0.start() }
+    }
+    typealias Launch = @MainActor (Session) async throws -> [String:JSON]
+    func handoff(_ launch:@escaping Launch) {
+        guard canSwitchToTunnel, let id = active?.id, store.index?.current == id else { return }
+        stopCurrent { [weak self] in
+            guard let self, self.store.index?.current == id else { return }
+            self.startConnection(id:id,upgrade:launch)
+        }
+    }
     func toggle() {
         if joined { endLegacy?(); return }
         if phase == .testing { diagnostic?.cancel(); active?.stop(); return }
         if phase == .on || phase == .starting { disconnect(); return }
         guard phase == .off, canToggle, let id = store.index?.current else { return }
-        if link == .tun && NSWorkspace.shared.runningApplications.contains(where: {
-            $0.bundleIdentifier?.lowercased().contains("clash-verge") == true
-        }) {
+        if link == .tun && conflictsWithTunnel {
             error = "请先退出 Clash Verge，避免两个隧道同时接管流量"
             return
         }
         if link == .tun && !ensureService(retry:{ [weak self] in self?.toggle() }) { return }
+        startConnection(id:id)
+    }
+    private func startConnection(id:String,upgrade:Launch? = nil,recovery:String? = nil) {
+        guard phase == .off else { return }
         notice = nil
         error = nil
         phase = .starting
+        var requested = preferences
+        if upgrade != nil { requested.link = .tun }
+        func failed(_ problem:Error) {
+            let message = explain(problem)
+            let restore = upgrade != nil && phase == .starting
+            finish()
+            if restore {
+                // Retry once in the prior scope. No new prompt or route change.
+                startConnection(id:id,recovery:message)
+            } else if let recovery {
+                self.error = "整机切换失败（\(recovery)），本机代理恢复失败（\(message)）"
+            } else { self.error = message }
+        }
         do {
-            let session = try Session(store:store,id:id,settings:preferences,port:ports.0,apiPort:ports.1)
+            let session = try Session(store:store,id:id,settings:requested,port:ports.0,apiPort:ports.1)
             active = session
             session.onExit = { [weak self, weak session] in
                 guard let self, let session, self.active === session else { return }
@@ -271,10 +320,18 @@ import Combine
             }
             Task { [self] in
                 do {
-                    let state = try await session.start()
+                    let state: [String:JSON]
+                    if let upgrade { state = try await upgrade(session) }
+                    else { state = try await session.start() }
                     guard session === active && phase == .starting else { return }
+                    if upgrade != nil {
+                        preferences.link = .tun
+                        persist()
+                    }
                     phase = .on
-                    if self.profile?.probeReplaced == true {
+                    if let recovery {
+                        self.error = "整机切换失败（\(recovery)），已恢复本机代理"
+                    } else if self.profile?.probeReplaced == true {
                         self.notice = "已替换自定义测速地址，自动选线结果可能不同"
                     }
                     displayState(state)
@@ -282,22 +339,30 @@ import Combine
                     check(force:false,initial:true)
                 } catch {
                     guard session === active else { return }
-                    if phase == .starting { self.error = explain(error) }
                     session.stop()
                     await session.waitForExit()
-                    if session === active { finish() }
+                    guard session === active else { return }
+                    if phase == .starting { failed(error) }
+                    else { finish() }
                 }
             }
-        } catch { self.error = explain(error); finish() }
+        } catch { failed(error) }
     }
     func disconnect() {
+        afterStop = nil
+        stopCurrent()
+    }
+    private func stopCurrent(then completion:(() -> Void)? = nil) {
         guard let s = active, phase != .stopping else { return }
+        afterStop = completion
         phase = .stopping
         probes?.cancel()
         s.stop()
         if !s.isRunning { finish() }
     }
     func finish() {
+        let following = afterStop
+        afterStop = nil
         if joined {
             preferences = store.prefs
             joined = false
@@ -312,6 +377,7 @@ import Combine
         active = nil
         phase = .off
         reload()
+        following?()
     }
     func refreshIfNeeded() {
         refreshTimer?.invalidate()
@@ -327,7 +393,10 @@ import Combine
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
     }
-    func saveWithoutConnecting() { connectAfterImport = false }
+    func saveWithoutConnecting() {
+        connectAfterImport = false
+        approvalRevision += 1
+    }
     func update(link:String? = nil, mode:String = "auto", adding:String? = nil, connect:Bool = false) {
         guard !syncing && !joined && phase != .testing && !managingService else { return }
         let activate = canChangeSource

@@ -72,6 +72,45 @@ struct Controller {
 }
 
 enum LocalPort {
+    // Ask only for SOCKS5 method selection. No destination, DNS request or
+    // traffic to a provider is necessary to tell a listener from a working proxy.
+    static func acceptsProxy(_ port: Int) async -> Bool {
+        guard (1...65535).contains(port) else { return false }
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var one: Int32 = 1
+        var timeout = timeval(tv_sec:0,tv_usec:250_000)
+        let size = socklen_t(MemoryLayout<timeval>.size)
+        guard setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&one,socklen_t(MemoryLayout<Int32>.size)) == 0,
+              setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,size) == 0,
+              setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,size) == 0,
+              fcntl(fd,F_SETFL,O_NONBLOCK) == 0 else { return false }
+        var address = loopback(port)
+        let rc = withUnsafePointer(to:&address) {
+            $0.withMemoryRebound(to:sockaddr.self,capacity:1) {
+                Darwin.connect(fd,$0,socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        if rc != 0 {
+            guard errno == EINPROGRESS else { return false }
+            var socket = pollfd(fd:fd,events:Int16(POLLOUT),revents:0)
+            guard poll(&socket,1,250) == 1, socket.revents == Int16(POLLOUT) else { return false }
+        }
+        guard fcntl(fd,F_SETFL,0) == 0 else { return false }
+        let hello:[UInt8] = [5,1,0]
+        var answer:[UInt8] = [0,0]
+        guard send(fd,hello,3,0) == 3, recv(fd,&answer,2,MSG_WAITALL) == 2 else { return false }
+        return answer == [5,0]
+    }
+    private static func loopback(_ port:Int) -> sockaddr_in {
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = UInt16(port).bigEndian
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        return addr
+    }
     static func available(_ port: Int) -> Bool {
         guard (1...65535).contains(port) else { return false }
         let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -80,11 +119,7 @@ enum LocalPort {
         // Match the Go listener's socket options. TIME_WAIT is not a live listener.
         var reuse: Int32 = 1
         guard setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size)) == 0 else { return false }
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = UInt16(port).bigEndian
-        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        var addr = loopback(port)
         return withUnsafePointer(to: &addr) { p in
             p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
@@ -183,15 +218,20 @@ enum LocalPort {
         }
         let deadline = Date().addingTimeInterval(10)
         var wait: UInt64 = 30_000_000
+        var sawController = false
         while isRunning && !stopped && Date() < deadline {
-            if let proxies = try? await api.proxies() {
-                try require(!proxies.isEmpty && isRunning && !stopped, "内核启动未完成")
-                ready = true
-                return proxies
+            if let proxies = try? await api.proxies(), !proxies.isEmpty {
+                sawController = true
+                if await LocalPort.acceptsProxy(api.proxyPort) {
+                    try require(isRunning && !stopped, "内核启动未完成")
+                    ready = true
+                    return proxies
+                }
             }
             try await Task.sleep(nanoseconds: wait)
             wait = min(wait * 2, 700_000_000)
         }
+        if sawController { throw Failure("本机代理端口 \(api.proxyPort) 未通过握手，请检查端口占用后重连") }
         throw Failure(settings.link == .tun ? "整机连接未启动，请检查系统授权和其他 VPN" : "内核未启动，请检查端口或回退订阅")
     }
     func stop() {

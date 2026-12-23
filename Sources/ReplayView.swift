@@ -4,6 +4,7 @@ import SwiftUI
 struct Overview: View {
     @ObservedObject var model:Model
     @ObservedObject var dash:Dashboard
+    let switchScope:() -> Void
     var body:some View {
         GeometryReader { area in
             let side = max(300,min(352,area.size.width * 0.37))
@@ -22,7 +23,7 @@ struct Overview: View {
                 if device {
                     DevicePanel(model:model,dash:dash)
                 } else {
-                    TrafficRanking(dash:dash,rows:rows,selected:selected?.id,wide:!details,local:model.link == .local)
+                    TrafficRanking(dash:dash,model:model,rows:rows,selected:selected?.id,wide:!details,switchScope:switchScope)
                         .padding(.trailing,details ? side+14 : 0)
                 }
             }.frame(width:area.size.width,height:area.size.height,alignment:.top)
@@ -37,10 +38,11 @@ struct Overview: View {
 
 private struct TrafficRanking: View {
     @ObservedObject var dash:Dashboard
+    @ObservedObject var model:Model
     let rows:[Contribution]
     let selected:String?
     let wide:Bool
-    let local:Bool
+    let switchScope:() -> Void
     var body:some View {
         let live = dash.replay == nil
         let down = dash.rankingDown
@@ -68,10 +70,24 @@ private struct TrafficRanking: View {
                 }
             }.buttonStyle(.borderless).padding(.horizontal,15).frame(height:46)
             Divider()
-            if rows.isEmpty {
+            if rows.isEmpty && wide && live && model.online && model.link == .local && !model.offline &&
+                !dash.paused && dash.samplingError == nil && dash.traffic.current.isEmpty && dash.traffic.totals.total == 0 {
+                VStack(spacing:12) {
+                    Label("正在等待应用使用代理",systemImage:"cable.connector").font(.headline)
+                    Text("在应用的代理设置中填入 \(model.endpoint)，然后重新发起请求。")
+                        .foregroundStyle(.secondary).textSelection(.enabled)
+                    HStack(spacing:12) {
+                        Button("复制 HTTP 地址") { model.copyProxy() }
+                        Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
+                        Button("改用整机 TUN…",action:switchScope)
+                            .buttonStyle(.borderedProminent).disabled(!model.canSwitchToTunnel)
+                            .help(model.pending ? "有新配置待生效，请先重连" : "让整台 Mac 按当前模式分流")
+                    }
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            } else if rows.isEmpty {
                 VStack(spacing:7) {
                     Text(total > 0 ? "这次采样未捕获对应连接" : live ? (down ? "当前没有下载" : "当前没有上传") : "这一秒没有流量")
-                    if live && local { Text("仅统计使用 127.0.0.1:7897 的应用").captionLabel() }
+                    if live && model.link == .local { Text("仅统计使用 \(model.endpoint) 的应用").captionLabel() }
                 }.foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
                 ScrollView {
