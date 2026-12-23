@@ -40,7 +40,7 @@ extension ReplayTest {
             let (dir,_,_) = try store.makeRun(id:id,settings:Preferences(link:link),port:7897,apiPort:19097)
             defer { try? Store.fm.removeItem(at:dir) }
             let system = link == .system
-            let payload = try Tunnel.packet(directory:dir,short:true,system:system)
+            let (payload,rendered) = try Tunnel.packet(directory:dir,short:true,system:system)
             let packet = try JSONDecoder().decode(TunnelMessage.self,from:payload)
             let header = payload.count | (system ? TunnelMessage.proxyFlag : 0)
             let decoded = try TunnelMessage.decodeLength(header)
@@ -48,6 +48,8 @@ extension ReplayTest {
             precondition((header > TunnelMessage.maxSize) == system)
             precondition((try? packet.validated(system:!system)) == nil)
             let clean = try JSONSerialization.jsonObject(with:packet.validated(system:system)) as! JSON
+            let preflight = try JSONSerialization.jsonObject(with:rendered) as! NSDictionary
+            precondition(preflight.isEqual(to:clean))
             let listeners = clean["inbounds"] as! [JSON]
             let types = listeners.compactMap { $0["type"] as? String }
             precondition(types == (system ? ["mixed"] : ["tun","mixed"]))

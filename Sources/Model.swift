@@ -358,20 +358,37 @@ import Combine
     func applyUpdate(_ id:String,launch:Launch? = nil) {
         guard canApplyUpdate, let original = active, pendingUpdate?.id == id,
               original.settings.link == preferences.link else { return }
+        reconnect(id,settings:preferences,original:original,transition:.update(original.id),launch:launch)
+    }
+    func switchSource(_ request:SourceSwitch,launch:Launch? = nil) {
+        guard canSwitchSource, let original = active, original === request.session, request.original == preferences,
+              request.source == sources.first, sources.dropFirst().contains(request.target) else {
+            error = "连接或订阅已改变，请重新确认"
+            return
+        }
+        reconnect(request.target.current,settings:request.requested,original:original,
+                  transition:.switchSource(request),launch:launch)
+    }
+    private func reconnect(_ id:String,settings:Preferences,original:Session,transition:Transition,launch:Launch?) {
         let saved = preferences
         syncing = true
         error = nil; notice = nil
         Task { [self] in
             defer { syncing = false }
             do {
-                try await store.preflight(id,settings:saved,ports:ports)
+                if case .switchSource(let request) = transition { try request.validate(in:store) }
+                try await store.preflight(id,settings:settings,ports:ports)
                 guard online, active === original, !joined, !managingService else { return }
-                let index = store.index
-                try require(index?.current == id && index?.previous == original.id && !applying && saved == preferences,
-                            "配置已改变，请重新确认")
+                try require(!applying && saved == preferences,"线路选择已改变，请重新确认")
+                if case .switchSource(let request) = transition {
+                    try request.validate(in:store)
+                } else {
+                    let index = store.index
+                    try require(index?.current == id && index?.previous == original.id,"配置已改变，请重新确认")
+                }
                 try require(!saved.link.usesService || !conflictsWithTunnel,"请先退出 Clash Verge")
                 stopCurrent { [weak self] in
-                    self?.startConnection(id:id,transition:.update(original.id),launch:launch)
+                    self?.startConnection(id:id,transition:transition,launch:launch)
                 }
             } catch {
                 if online && active === original { self.error = explain(error) + "，已保留当前连接" }
@@ -405,7 +422,7 @@ import Combine
         startConnection(id:id)
     }
     private enum Transition {
-        case normal, upgrade, update(String), recovery(reason:String,restoring:String)
+        case normal, upgrade, update(String), switchSource(SourceSwitch), recovery(reason:String,restoring:String)
     }
     private func startConnection(id:String,transition:Transition = .normal,launch:Launch? = nil) {
         guard phase == .off else { return }
@@ -414,6 +431,7 @@ import Combine
         phase = .starting
         var requested = preferences
         if case .upgrade = transition { requested.link = .tun }
+        if case .switchSource(let request) = transition { requested = request.requested }
         func failed(_ problem:Error) {
             let message = explain(problem)
             guard phase == .starting else { finish(); return }
@@ -421,6 +439,14 @@ import Combine
             case .upgrade:
                 finish()
                 startConnection(id:id,transition:.recovery(reason:"整机切换失败（\(message)）",restoring:"本机代理"))
+            case .switchSource(let request):
+                finish()
+                guard store.index?.selected == request.source else {
+                    self.error = "订阅列表已改变，未自动重连"
+                    return
+                }
+                startConnection(id:request.source.current,
+                    transition:.recovery(reason:"切换失败（\(message)）",restoring:"原订阅「\(request.source.name)」"))
             case .update(let old):
                 var reason = "新配置启动失败（\(message)）"
                 do {
@@ -441,6 +467,7 @@ import Combine
             }
         }
         do {
+            if case .switchSource(let request) = transition { try request.validate(in:store) }
             let session = try Session(store:store,id:id,settings:requested,port:ports.0,apiPort:ports.1)
             active = session
             session.onExit = { [weak self, weak session] in
@@ -459,6 +486,14 @@ import Combine
                         state = try await session.start()
                     }
                     guard session === active && phase == .starting else { return }
+                    if case .switchSource(let request) = transition {
+                        try require(session.isRunning && session.ready, "目标代理尚未就绪")
+                        try request.activate(in:store)
+                        preferences = request.requested
+                        query = ""; filtering = false
+                        latencies = [:]; nodeDelays = [:]
+                        nextAuto = .distantPast
+                    }
                     // Recovery may succeed even if the index could not be written.
                     if sources.first?.current != id { current = [:]; reload() }
                     if case .upgrade = transition {
@@ -473,10 +508,13 @@ import Combine
                         self.notice = "已替换自定义测速地址，自动选线结果可能不同"
                     } else if case .update = transition {
                         self.notice = "已应用新配置并重新连接"
+                    } else if case .switchSource(let request) = transition {
+                        self.notice = "已切换到「\(request.target.name)」并重新连接"
                     }
                     displayState(state)
                     network.start { [weak self] lost in self?.pathChanged(offline:lost) }
                     check(force:false,initial:true)
+                    if case .switchSource = transition { refreshIfNeeded() }
                 } catch {
                     guard session === active else { return }
                     session.stop()
@@ -583,7 +621,7 @@ import Combine
                 reload()
                 saved = sources.first?.current == id && profile != nil
                 if adding != nil && !activate {
-                    notice = "订阅已保存，断开后可切换"
+                    notice = "已保存为备用订阅，当前连接保持不变"
                 } else {
                     nextAuto = .distantPast
                     if pending { notice = nil }

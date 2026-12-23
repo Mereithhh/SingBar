@@ -20,7 +20,14 @@ final class ImportDraft:ObservableObject {
     @Published var previewError:String?
     @Published var deletion: SavedSource?
     @Published var reconnect: SubscriptionUpdate?
+    @Published var switching: SourceSwitch?
     @Published var submitted = false
+    func selectionChanged() {
+        // Another window or the menu bar can switch the selected source.
+        // Never apply a rename or replacement draft to the new selection.
+        if action == "rename" || action == "replace" { reset() }
+        switching = nil; deletion = nil; reconnect = nil
+    }
     func reset(_ next:String = "", name:String = "") {
         action = next; self.name = name; mode = "auto"
         link = ""; content = ""; submitted = false; review = nil

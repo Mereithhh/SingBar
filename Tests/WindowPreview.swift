@@ -121,9 +121,22 @@ import AppKit
         let example = try ReplayDemo.make()
         for (name,page) in [("overview",Page.overview),("apps",.overview),("apps-small",.overview),
                             ("inspector",.overview),("flows",.flows),("flow-small",.flows),("all-flows",.flows),("related",.flows),("related-small",.flows),("policies",.policies),("settings",.settings),
-                            ("settings-small",.settings),("pending",.settings),("pending-small",.settings),
+                            ("settings-small",.settings),("switch-source",.settings),("pending",.settings),("pending-small",.settings),
                             ("replay",.overview),("verified",.overview),("narrow",.overview)] {
             dash.page = page
+            m.active = nil
+            if name == "switch-source" {
+                m.phase = .on
+                m.active = Session(reading:m.store.root,store:m.store,id:"example",settings:m.preferences,token:"")
+                precondition(m.canSwitchSource)
+                let panel = NSHostingView(rootView:Panel(model:m))
+                panel.appearance = NSAppearance(named:.aqua)
+                panel.frame = NSRect(origin:.zero,size:panel.fittingSize)
+                panel.layoutSubtreeIfNeeded()
+                let rep = panel.bitmapImageRepForCachingDisplay(in:panel.bounds)!
+                panel.cacheDisplay(in:panel.bounds,to:rep)
+                try rep.representation(using:.png,properties:[:])!.write(to:dst.appendingPathComponent("switch-menu.png"))
+            }
             dash.rankApplications = name.hasPrefix("apps")
             m.pendingUpdate = nil
             if name.hasPrefix("pending") {

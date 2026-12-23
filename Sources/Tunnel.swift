@@ -124,17 +124,20 @@ enum Tunnel {
             try require(p.terminationStatus == 0 && (remove ? !installed : installed),"系统授权取消或服务安装未完成")
         }.value
     }
-    static func packet(directory: URL, short: Bool, system:Bool = false) throws -> Data {
+    // Preflight can check the sanitized configuration without decoding a
+    // second copy of the entire rule library from the wire format.
+    typealias Packet = (payload:Data, configuration:Data)
+    static func packet(directory: URL, short: Bool, system:Bool = false,prepareForRun:Bool = false) throws -> Packet {
         let files = try FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil)
         var sets = [String:Data]()
         for url in files where url.pathExtension == "srs" { sets[url.lastPathComponent] = try Data(contentsOf:url) }
         let msg = TunnelMessage(config:try Data(contentsOf:directory.appendingPathComponent("config.json")),rules:sets,shortTest:short)
-        _ = try msg.validated(system:system)
+        let configuration = try msg.validated(system:system,prepareForRun:prepareForRun)
         let encoded = try JSONEncoder().encode(msg)
         try require(encoded.count <= TunnelMessage.maxSize,"本地规则库过大")
-        return encoded
+        return (encoded,configuration)
     }
-    static func checkedPacket(directory: URL, short: Bool, system:Bool = false) throws -> Data {
+    static func checkedPacket(directory: URL, short: Bool, system:Bool = false,prepareForRun:Bool = false) throws -> Packet {
         try require(available,"请在设置中安装或修复整机服务")
         try require(!system || supportsSystemProxy,"请先在「订阅与设置」中升级整机服务，才能使用系统代理")
         if !supportsSystemProxy, let dns = try parse(directory.appendingPathComponent("config.json"))["dns"] as? JSON,
@@ -148,10 +151,10 @@ enum Tunnel {
                     (ob["tls"] as? JSON)?["alpn"] == nil, "该协议需要在设置中升级整机服务，也可以先使用本机端口")
             }
         }
-        return try packet(directory:directory,short:short,system:system)
+        return try packet(directory:directory,short:short,system:system,prepareForRun:prepareForRun)
     }
     static func client(directory: URL, short: Bool, system:Bool = false) throws -> FileHandle {
-        let encoded = try checkedPacket(directory:directory,short:short,system:system)
+        let encoded = try checkedPacket(directory:directory,short:short,system:system).payload
         try Task.checkCancellation()
         let fd = socket(AF_UNIX,SOCK_STREAM,0)
         try require(fd >= 0,"无法建立本地连接")

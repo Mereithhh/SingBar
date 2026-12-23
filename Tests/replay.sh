@@ -8,7 +8,7 @@ for f in Sources/*.swift; do
     [[ "$f" == Sources/App.swift || "$f" == Sources/Migration.swift ]] || files+=("$f")
 done
 xcrun swiftc -swift-version 5 -whole-module-optimization -target "${SINGBAR_ARCH:-$(uname -m)}-apple-macos14.0" \
-    -parse-as-library Helper/{Gate,SplitDNS}.swift "${files[@]}" Tests/{TailnetExample,ReplayTest,FlowTest,SnapshotTest,StartupTest,SubscriptionTest,SystemProxyTest}.swift -o "$tmp/replay-test"
+    -parse-as-library Helper/{Gate,SplitDNS}.swift "${files[@]}" Tests/{TailnetExample,ReplayTest,FlowTest,SnapshotTest,StartupTest,SubscriptionTest,SourceSwitchTest,SystemProxyTest}.swift -o "$tmp/replay-test"
 python3 - "$tmp/replay-test" "${1:-${SINGBAR_BUILD:-$PWD/build}/SingBar.app}" "$tmp" <<'PY'
 import socketserver,subprocess,sys,tempfile,threading,time
 class Echo(socketserver.BaseRequestHandler):

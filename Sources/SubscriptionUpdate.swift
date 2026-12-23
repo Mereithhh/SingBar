@@ -24,7 +24,25 @@ extension Store {
             _ = try profile(id)
             let (dir,_,_) = try makeRun(id:id,settings:settings,port:ports.0,apiPort:ports.1)
             defer { try? Self.fm.removeItem(at:dir) }
-            if settings.link.usesService { _ = try Tunnel.checkedPacket(directory:dir,short:false,system:settings.link == .system) }
+            if settings.link.usesService {
+                let system = settings.link == .system
+                let packet = try Tunnel.checkedPacket(directory:dir,short:false,system:system,
+                                                      prepareForRun:Tunnel.supportsLiveNames)
+                try write(packet.configuration,dir.appendingPathComponent("config.json"))
+            }
+            // Also validate the rule files and the actual run configuration.
+            // A saved profile may have been imported with a different core.
+            let checker = Process()
+            checker.executableURL = core
+            checker.arguments = ["check","-c","config.json"]
+            checker.currentDirectoryURL = dir
+            checker.standardInput = FileHandle.nullDevice
+            checker.standardOutput = FileHandle.nullDevice
+            checker.standardError = FileHandle.nullDevice
+            checker.environment = ["HOME":dir.path,"PATH":"/usr/bin:/bin"]
+            try checker.run()
+            checker.waitUntilExit()
+            try require(checker.terminationStatus == 0,"目标配置未通过内核校验")
         }.value
     }
 }

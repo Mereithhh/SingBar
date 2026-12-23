@@ -169,6 +169,11 @@
         <p><a href="apps.png">查看应用排行</a> · <a href="related.png">查看 Safari 的连接</a> · <a href="https://github.com/Mereithhh/SingBar/blob/main/docs/measurements.md">查看性能实测</a></p>
       </details>
       <details>
+        <summary>可以从菜单栏换到备用订阅吗？</summary>
+        <p>可以。添加备用订阅后，点<a href="switch-menu.png">菜单栏面板左下角的订阅名</a>，选另一份，确认「切换并重连」。<a href="switch-source.png">主窗口侧栏和订阅设置</a>也能切换。连接方式保持不变，节点和分流模式跟着订阅走。</p>
+        <p>配置校验失败，原连接继续工作。校验通过后会中断现有连接并关闭临时浏览器，建议等下载结束再换。新代理启动失败时，SingBar 会尝试重新连接原订阅一次。成功切换后需重新开启自动连接。</p>
+      </details>
+      <details>
         <summary>下载到一半，订阅更新会断线吗？</summary>
         <p>刷新时原连接会继续工作。只有用量、到期时间或刷新间隔变了，无需重连。配置有变化时，点菜单栏的「查看更新」，等下载完成再点「应用并重连…」。也可以等下次连接时生效。</p>
         <p>重连会中断已有连接。点「应用并重连」后，如果新版启动失败，SingBar 会尝试用上版配置重新连接一次。<a href="pending.png">查看更新界面</a></p>

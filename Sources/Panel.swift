@@ -224,8 +224,14 @@ struct Panel: View {
     private var footer: some View {
         HStack(spacing: 7) {
             if let profile = model.profile {
-                Text("\(profile.nodeCount) 个节点 · \(profile.ruleCount) 条规则").fontWeight(.medium)
-                Text("· " + timestamp(profile.updated)).lineLimit(1).help("当前配置版本（新加坡时间）")
+                if model.sources.count > 1 {
+                    SourceMenu(model:model,manage:openSubscription).frame(maxWidth:132,alignment:.leading)
+                    Text("\(profile.nodeCount) 节点 · \(profile.ruleCount) 规则").lineLimit(1)
+                        .help("当前配置版本 " + timestamp(profile.updated) + "（新加坡时间）")
+                } else {
+                    Text("\(profile.nodeCount) 个节点 · \(profile.ruleCount) 条规则").fontWeight(.medium)
+                    Text("· " + timestamp(profile.updated)).lineLimit(1).help("当前配置版本（新加坡时间）")
+                }
             }
             Spacer()
             if model.pending {

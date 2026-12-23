@@ -25,6 +25,7 @@ import Darwin
         try await systemProxy(store)
         try await launchOptions(store,port:args[3])
         try await subscription(store,port:args[3])
+        try await switchSources(store,port:args[3])
         try await library(store)
         try await realCore(store,port:args[3])
     }

@@ -135,10 +135,14 @@ struct MainWindow: View {
                 }.padding(10)
             } else if let profile = model.profile {
                 VStack(alignment:.leading,spacing:7) {
-                    Button { dash.open(.settings) } label: {
-                        Label(model.sources.first?.name ?? "默认订阅",systemImage:"square.stack")
-                            .lineLimit(1).captionLabel()
-                    }.buttonStyle(.plain).help("管理订阅")
+                    if model.sources.count > 1 {
+                        SourceMenu(model:model) { dash.open(.settings) }.captionLabel()
+                    } else {
+                        Button { dash.open(.settings) } label: {
+                            Label(model.sources.first?.name ?? "默认订阅",systemImage:"square.stack")
+                                .lineLimit(1).captionLabel()
+                        }.buttonStyle(.plain).help("管理订阅")
+                    }
                     Text("主策略").captionLabel()
                     Button {
                         dash.groupID = profile.primary

@@ -192,16 +192,26 @@ private struct SubscriptionSettings: View {
                         Image(systemName:"circle").foregroundStyle(.secondary)
                         Text(source.name).lineLimit(1)
                         Spacer()
-                        Button("切换") { model.changeSource { try model.store.selectSource(source.id) } }
-                            .disabled(!model.canChangeSource)
+                        if model.online {
+                            Button("切换并重连…") { draft.switching = model.switchRequest(source) }
+                                .disabled(!model.canSwitchSource)
+                        } else {
+                            Button("切换") { model.changeSource { try model.store.selectSource(source.id) } }
+                                .disabled(!model.canChangeSource)
+                        }
                         Button { draft.deletion = source } label: { Image(systemName:"trash") }
                             .disabled(!model.canChangeSource).accessibilityLabel("删除 " + source.name)
                     }
                 }
-                if model.online && model.sources.count > 1 { Text("断开后可切换或移除订阅。当前连接不受更新影响。").captionLabel() }
+                if model.online && model.sources.count > 1 && !model.joined {
+                    Text(model.pending ? "请先应用当前订阅的更新，或断开后切换。" :
+                         "切换会断开现有连接，保留当前连接方式。移除订阅需先断开。").captionLabel()
+                }
             }
             if model.joined { Text("断开后由新版接管订阅更新。").captionLabel() }
         }.padding(18).frame(maxWidth:.infinity,alignment:.leading).panelSurface()
+            .onChange(of:model.sources.first?.id) { _,_ in draft.selectionChanged() }
+            .sourceSwitchAlert(model,request:$draft.switching)
             .alert(item:$draft.deletion) { item in
                 Alert(title:Text("移除「\(item.name)」？"),message:Text("将删除本机保存的地址、配置、回退版本和线路偏好。"),
                       primaryButton:.destructive(Text("移除")) { model.changeSource { try model.store.removeSource(item.id) } },

@@ -110,7 +110,11 @@ Very short flows may fall between samples. The app pauses sampling when the wind
 
 ## Import boundaries
 
-SingBar converts supported inputs locally. Each source has separate preferences and a previous version for rollback. The selected remote source refreshes every 12 hours by default. Server-provided intervals, usage and expiry are supported. Switch sources while disconnected.
+SingBar converts supported inputs locally. Each source has separate preferences and a previous version for rollback. The selected remote source refreshes every 12 hours by default. Server-provided intervals, usage and expiry are supported.
+
+**Switch to a backup.** Add another subscription under **订阅与设置**. While connected, click the current name in the [menu bar panel](docs/switch-menu.png) or [sidebar](docs/switch-source.png), select the backup and confirm **切换并重连**. Apply any pending update first or switch while disconnected.
+
+SingBar checks the saved configuration before closing connections and the temporary browser. Save your work first. If the new local proxy fails to start, SingBar tries once to reconnect with the original subscription. Once the controller and local proxy respond, SingBar saves your current connection method for the new subscription, uses its own routing mode and node choices, and clears automatic connection at launch. Remote reachability still depends on the selected node.
 
 **Mid-download?** Refreshing a subscription leaves active transfers alone. Changes to usage, expiry or refresh intervals alone keep the current and previous versions intact. If the configuration changes, open **查看更新** in the menu bar to [review the counts](docs/pending.png). Wait until your download finishes, then choose **应用并重连…** or let the next connection pick up the change. Reconnecting interrupts existing connections. If the new engine fails to start through this button, SingBar tries once to reconnect with the prior configuration. Successful startup does not verify internet access through every node.
 
