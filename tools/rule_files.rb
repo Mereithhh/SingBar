@@ -31,7 +31,7 @@ class RuleFiles
     bytes = File.binread(file,LIMIT+1)
     return unless bytes && bytes.size <= LIMIT && bytes.start_with?('SRS')
     return unless Digest::SHA256.hexdigest(bytes) == record['digest']
-    [bytes,record['etag']]
+    [bytes,record['etag'],record]
   rescue SystemCallError
     nil
   end

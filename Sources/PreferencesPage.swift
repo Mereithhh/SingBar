@@ -253,6 +253,7 @@ private struct SubscriptionSettings: View {
                     .disabled(!model.canChangeSource).accessibilityLabel("删除 " + source.name)
             }
             Text("\(p.nodeCount) 个节点 · \(p.groups.count) 个策略组 · \(p.ruleCount) 条规则")
+            if let summary = p.ruleSetSummary { Text(summary).captionLabel() }
             if p.probeReplaced == true {
                 Text("原测速地址已替换为 www.gstatic.com/generate_204，自动选线结果可能不同。").captionLabel()
             }

@@ -19,11 +19,12 @@ extension ReplayTest {
           def download(uri, **options)
             fixture = File.expand_path('../..',__dir__)
             File.open(File.join(fixture,'requests'),'a') { |f| f.write('x') }
+            return [File.read(File.join(fixture,'sites')),nil] if options[:provider] && uri.host=='rules.example.org'
             metadata(JSON.parse(File.read(File.join(fixture,'headers'))))
             File.read(File.join(fixture,'body'))
           end
         end
-        abort unless ARGV.length == 2 || ARGV.drop(2) == ['--stdin','auto']
+        abort unless ARGV.length == 2 || [%w[--stdin auto],%w[--stdin online]].include?(ARGV.drop(2))
         Fixture.new(ARGV[1],ARGV[0]).snapshot(link:ARGV[2] ? STDIN.read : nil,mode:ARGV[3] || 'auto')
         """
         try write(Data(stub.utf8),store.sync)
@@ -164,5 +165,44 @@ extension ReplayTest {
         let reused = try await legacy.update()
         precondition(reused == initial)
         print("refresh: same socket, quota, pending edit/revert, stale action, preflight, real reconnect, startup recovery and rule bytes OK")
+        try response("""
+        proxies:
+          - {type: ss, name: Test, server: 192.0.2.5, port: 443, cipher: aes-128-gcm, password: example}
+        rule-providers:
+          sites: {type: http, behavior: domain, format: text, url: "https://rules.example.org/list"}
+        rules:
+          - RULE-SET,sites,Test
+          - MATCH,DIRECT
+        """)
+        let sites = root.appendingPathComponent("sites")
+        try write(Data("+.example.org\n".utf8),sites)
+        let sets = Store(root:root.appendingPathComponent("rules"),bin:store.bin)
+        try sets.prepare()
+        let online = try await ImportPreview(store:sets,request:.init(link:link,mode:"online",replacing:false,selected:nil))
+        precondition(online.profile.ruleSets?.remote == 1 && online.profile.ruleSets?.entries == 1)
+        let saved = try online.take(in:sets,link:link,mode:"online",replacing:false)
+        try sets.promote(saved)
+        var settings = Preferences()
+        settings.link = .local
+        try await sets.preflight(saved,settings:settings,ports:(17897,19098))
+        for mode in [Link.tun,.system] {
+            settings.link = mode
+            let (run,_,_) = try sets.makeRun(id:saved,settings:settings,port:7897,apiPort:19097)
+            defer { try? Store.fm.removeItem(at:run) }
+            _ = try Tunnel.packet(directory:run,short:false,system:mode == .system)
+        }
+        let sameRules = try await sets.update()
+        precondition(sameRules == saved)
+        try write(Data("unsupported.*.test\n".utf8),sites)
+        let broken = try? await sets.update()
+        precondition(broken == nil && sets.index?.current == saved)
+        try write(Data("+.changed.test\n".utf8),sites)
+        let changed = try await sets.update()
+        precondition(changed != saved && sets.index?.current == saved)
+        try sets.promote(changed)
+        precondition(sets.index?.previous == saved)
+        try sets.rollback()
+        precondition(sets.index?.current == saved)
+        print("online rules: preview, compiled snapshot, unchanged refresh, failed refresh and changed bytes OK")
     }
 }

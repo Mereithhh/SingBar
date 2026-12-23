@@ -85,7 +85,7 @@ class Subscription
     (!ip.ipv6? || IPAddr.new('2000::/3').include?(ip)) && NON_PUBLIC.none? { |net| net.include?(ip) }
   end
 
-  def download(uri, rules: false, etag: nil)
+  def download(uri, rules: false, etag: nil, provider: false)
     raise SyncError, '需要有效的 HTTPS 地址' unless valid_subscription?(uri)
     addresses = Addrinfo.getaddrinfo(uri.hostname,uri.port,nil,:STREAM).map(&:ip_address)
     raise SyncError, '远程订阅和规则库只允许公网地址' unless !addresses.empty? && addresses.all? { |ip| public_address?(ip) }
@@ -106,14 +106,15 @@ class Subscription
     body = ''.b
     limit = rules ? RuleFiles::LIMIT : 2_097_152
     headers = {'User-Agent'=>'Mozilla/5.0 SingBar/1.7', 'Host'=>uri.port==443 ? uri.host : "#{uri.host}:#{uri.port}"}
-    headers['If-None-Match'] = etag if rules && etag
+    headers['If-None-Match'] = etag if (rules || provider) && etag
     response = client.get(uri.request_uri, headers) do |chunk|
       body << chunk
       raise SyncError, '更新文件超出大小限制' if body.bytesize > limit
     end
-    return [nil,etag] if rules && etag && response.code == '304'
+    return [nil,etag] if (rules || provider) && etag && response.code == '304'
     raise SyncError, "下载失败（HTTP #{response.code}）" unless response.code == '200'
     return [body,response['etag']] if rules
+    return [body.force_encoding('UTF-8'),response['etag']] if provider
     metadata(response)
     body.force_encoding('UTF-8')
   end
@@ -361,7 +362,8 @@ class Subscription
       body ||= download(URI(src.fetch('url')))
       converter = Portable.new(body,mode == 'nodes')
       begin
-        return converter.parse
+        config,meta = converter.parse
+        return config,meta,converter.sets
       rescue SyncError
         # Only a remote, supported Clash profile may request a matching JSON
         # response. A failed check never turns a rule profile into nodes-only.
@@ -384,7 +386,7 @@ class Subscription
   def snapshot(link: nil, mode: 'auto')
     @quota = @interval = nil
     input = link&.strip
-    raise SyncError, '未知导入模式' unless %w[auto nodes pair].include?(mode)
+    raise SyncError, '未知导入模式' unless %w[auto nodes pair online].include?(mode)
     raise SyncError, '订阅内容为空或超过 2 MiB' if input && (!input.valid_encoding? || !input.bytesize.between?(1,2097152))
     if input && !input.match?(%r{\Ahttps?://}i)
       raise SyncError, '双格式订阅需要 HTTPS 链接' if mode == 'pair'
@@ -395,7 +397,7 @@ class Subscription
       raise SyncError, '本地配置无需下载，可直接替换内容' if src['mode'] == 'local'
       mode = src.fetch('mode','pair') # imported by 1.6 or earlier
     end
-    config, meta = convert(src,mode,body)
+    config, meta, providers = convert(src,mode,body)
     unless config.key?('inbounds')
       config['inbounds'] = [
         {'type'=>'tun','tag'=>'tun-in','stack'=>'gvisor','address'=>['172.19.0.1/30'],'auto_route'=>true,'strict_route'=>false},
@@ -414,8 +416,21 @@ class Subscription
     dir = File.join(@root, id)
     Dir.mkdir(dir, 0700)
     sets = config.fetch('route').fetch('rule_set')
-    meta['ruleFiles'] = sets.empty? ? {} : RuleFiles.new(active_snapshot).stage(sets,dir) do |uri,etag|
-      download(uri,rules:true,etag:etag)
+    meta['ruleFiles'] = {}
+    if providers && !providers.empty?
+      providers.stage(@core,dir,sets,meta,mode=='online',RuleFiles.new(active_snapshot)) do |uri,etag|
+        download(uri,provider:true,etag:etag)
+      end
+    elsif !sets.empty?
+      meta['ruleFiles'] = RuleFiles.new(active_snapshot).stage(sets,dir) do |uri,etag|
+        download(uri,rules:true,etag:etag)
+      end
+    end
+    if mode=='online' && !meta['local']
+      # A refresh can temporarily switch to inline lists. Remember the user's
+      # choice, but don't grant future downloads on an unrelated first import.
+      src['mode'] = 'auto' if input && meta.dig('ruleSets','remote').to_i.zero?
+      meta['onlineRules'] = true if src['mode']=='online'
     end
     %w[profile meta].zip([config,meta]).each do |name,obj|
       File.open(File.join(dir,name+'.json'),'wx',0600) { |f| f.write(JSON.generate(obj)) }

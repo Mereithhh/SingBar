@@ -133,8 +133,11 @@ SingBar checks the saved configuration before closing connections and the tempor
 
 - Plain or Base64 lists of common Shadowsocks, VLESS, VMess, Trojan, TUIC and Hysteria2 links.
 - Clash YAML with inline nodes, basic selectors, automatic groups, ordered fallback and common domain, port, network and IP rules.
+- Clash `RULE-SET` with inline providers. **在线规则** opts into public HTTPS YAML and text lists. Previewing or importing in this mode contacts URLs chosen by the configuration. A remote subscription can change these on refresh. Pasted profiles and files fetch lists only during import or preview.
 - A subset of sing-box JSON outbounds and routing. SingBar supplies its own listeners, controller, system DNS and probe target.
 - Up to 2 MiB and 500 nodes per profile. HTTPS subscription URLs must be public and serve the response directly.
+
+Supported `domain` patterns include exact names, `+.example.org`, `.example.org` and `*.example.org` (one label). `ipcidr` accepts IPv4 and IPv6 networks. `classical` supports exact domains, suffixes, keywords, IP networks, single source or destination ports, TCP and UDP. References to IP lists require `no-resolve`. Lists compile locally and refresh with the subscription. The importer ignores provider intervals and cache paths. No MRS, local file references, custom headers or proxy downloads. Up to 32 referenced sets, 100,000 entries and 128 one-label wildcard entries. Downloads are limited to 2 MiB each and 8 MiB combined.
 
 For compatible remote Clash profiles with ordered fallback and geographic or logical rules, auto mode requests matching sing-box JSON from the same host, port and path. The app compares protocols, credentials, TLS, transports, group membership and routing conditions. Mismatches fail the import or refresh. This extra request does not apply to pasted profiles or local files.
 

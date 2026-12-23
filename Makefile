@@ -9,6 +9,8 @@ test: all
 	python3 -B Tests/distribution.py
 	/usr/bin/ruby --disable-gems Tests/rules.rb
 	/usr/bin/ruby --disable-gems Tests/portable.rb
+	/usr/bin/ruby --disable-gems Tests/clash_sets.rb
+	python3 -B Tests/clash_sets.py
 	python3 -B Tests/installer.py
 	python3 -B Tests/datagrams.py
 	python3 -B Tests/monitor.py

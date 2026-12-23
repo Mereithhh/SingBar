@@ -91,7 +91,8 @@ struct ImportFields:View {
         }
         HStack {
             Picker("导入方式",selection:$draft.mode) {
-                Text("自动识别").tag("auto"); Text("仅节点").tag("nodes"); Text("同源双格式").tag("pair")
+                Text("自动识别").tag("auto"); Text("在线规则").tag("online")
+                Text("仅节点").tag("nodes"); Text("同源双格式").tag("pair")
             }.pickerStyle(.segmented).labelsHidden().fixedSize()
             Spacer()
             Button {
@@ -108,7 +109,8 @@ struct ImportFields:View {
             }
         }
         Text(draft.mode == "pair" ? "用于同一地址可分别返回 Clash 与 sing-box 的订阅，交叉检查策略与规则。" :
+             draft.mode == "online" ? "仅用于可信的 Clash 配置。预览、导入和订阅刷新时会访问配置指定的公网 HTTPS 规则地址，地址可能变更。" :
              draft.mode == "nodes" ? "丢弃原策略、规则和 DNS。私网直连，其他流量交给「节点选择」，使用系统 DNS。" :
-             "支持 Clash、sing-box JSON、节点链接和 Base64 列表。不兼容的策略会提示你选择处理方式。").captionLabel()
+             "支持 Clash、sing-box JSON、节点链接和 Base64 列表。Clash 外部规则需选择「在线规则」。").captionLabel()
     }
 }

@@ -8,7 +8,8 @@ struct SubscriptionUpdate:Identifiable {
         guard let running, let next else { summary = "无法读取配置详情"; return }
         let counts = [("节点",running.nodeCount,next.nodeCount),
                       ("策略组",running.groups.count,next.groups.count),
-                      ("规则",running.ruleCount,next.ruleCount)]
+                      ("规则",running.ruleCount,next.ruleCount),
+                      ("规则集条目",running.ruleSets?.entries ?? 0,next.ruleSets?.entries ?? 0)]
         let differences = counts.compactMap { label,before,after in
             before == after ? nil : "\(label) \(before) → \(after)"
         }

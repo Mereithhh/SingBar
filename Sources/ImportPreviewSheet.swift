@@ -82,6 +82,7 @@ struct ImportSummary:View {
                      ? (profile.groups.count == 1 ? "新建一个手动选择组" : "保留原分组，另加一个手动选择组")
                      : "沿用配置中的分组和成员")
                 item("分流",profile.generatedRoute == true ? "私网直连，其他流量走所选节点" : "按导入的规则分流，规则数含默认出口")
+                if let summary = profile.ruleSetSummary { item("规则集",summary) }
                 item("DNS",names?.summary ?? (profile.format == "双格式" ? "使用同源 sing-box 配置" : "使用系统 DNS"))
                 if let names, !names.suffixes.isEmpty {
                     item("整机 TUN","连接时尝试添加内网搜索后缀，断开后撤销")

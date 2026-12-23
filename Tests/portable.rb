@@ -152,6 +152,9 @@ Dir.mktmpdir('paired-',ENV.fetch('SINGBAR_TMP',Dir.tmpdir)) do |root|
   url = 'https://example.org/subscription'
   _,meta,source = verify(sub,url)
   raise unless requests==[nil,'singbox'] && meta['format']=='双格式' && source['mode']=='pair' && meta['ruleCount']==2
+  clash['rule-providers'] = {}
+  raise unless verify(sub,url)[2]['mode']=='pair'
+  clash.delete('rule-providers')
   original = native['outbounds'].first
   [{'password'=>'redaction-value'}, {'type'=>'vless'}, {'detour'=>'Choice'},
    {'tls'=>{'enabled'=>true}}, {'transport'=>{'type'=>'ws','path'=>'/redaction-value'}}].each do |change|

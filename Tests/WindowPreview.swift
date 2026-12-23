@@ -82,6 +82,7 @@ import AppKit
                 profile.generatedGroup = nodes
                 profile.generatedRoute = nodes
                 profile.probeReplaced = !nodes
+                if !nodes { profile.ruleSets = .init(count:3,entries:10240,remote:2) }
                 profile.local = nodes
                 let summary = ImportSummary(profile:profile,previous:nodes ? m.profile : nil,
                     replacing:nodes,online:nodes,stale:false,busy:false,

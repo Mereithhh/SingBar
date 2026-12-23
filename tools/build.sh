@@ -12,7 +12,7 @@ for feature in with_clash_api with_gvisor; do
 done
 mkdir -p "$app/Contents/"{Helpers,MacOS,Resources}
 cp Info.plist "$app/Contents/"
-cp LICENSE tools/{sync,rule_files,node_links,portable}.rb "$app/Contents/Resources/"
+cp LICENSE tools/{sync,rule_files,node_links,portable,clash_sets}.rb "$app/Contents/Resources/"
 license="$(cd "$(dirname "$core")" && cd "$(dirname "$(readlink "$core" || echo "$core")")/.." && pwd)/LICENSE"
 if [[ -r "$license" ]]; then cp "$license" "$app/Contents/Resources/sing-box-LICENSE"; fi
 if [[ ! -x "$app/Contents/Helpers/SingBarCore" ]] || ! cmp -s "$core" "$app/Contents/Helpers/SingBarCore"; then

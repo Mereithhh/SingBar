@@ -1,10 +1,11 @@
 # frozen_string_literal: true
 require_relative 'node_links'
+require_relative 'clash_sets'
 
 # A remote profile is data, not a ready-to-run program. Generate local inputs,
 # controller, DNS and route actions. Unsupported policy never silently disappears.
 class Portable
-  attr_reader :pair_candidate
+  attr_reader :pair_candidate, :sets
   PROTOCOLS = %w[vless shadowsocks trojan vmess tuic hysteria2].freeze
   PROBE = 'https://www.gstatic.com/generate_204'
   KEYS = %w[type tag server server_port password uuid method security alter_id flow tls transport network
@@ -58,10 +59,12 @@ class Portable
     if proxies.all? { |p| %w[ss vless].include?(p['type']) } &&
        source['proxy-groups'].is_a?(Array) && source['proxy-groups'].any? { |g| g['type']=='fallback' } &&
        source['rules'].is_a?(Array) && source['rules'].any? { |r| r.to_s.match?(/\A(?:GEOSITE|GEOIP|AND),/) } &&
+       source['rules'].none? { |r| r.to_s.match?(/\A\s*RULE-SET\s*,/) } &&
        !source['proxy-providers'] && !source['script'] && !source['sub-rules']
       @pair_candidate = source
     end
-    policy_error if %w[proxy-providers rule-providers script sub-rules].any? { |k| source[k] && !source[k].empty? }
+    policy_error if %w[proxy-providers script sub-rules].any? { |k| source[k] && !source[k].empty? }
+    @sets = ClashSets.new(source['rule-providers'] || {})
     policy_error unless source.fetch('mode','rule').to_s.downcase == 'rule'
     policy_error if source.dig('dns','enable') || !source.fetch('hosts',{}).empty?
     source.fetch('proxy-groups',[]).each do |g|
@@ -70,15 +73,16 @@ class Portable
     end
     rules = source.fetch('rules',[])
     rules.each_with_index do |line,i|
-      kind,value,target,opt,*tail = line.split(',').map(&:strip)
+      kind,value,target,opt,*tail = line.split(',',-1).map(&:strip)
       if kind == 'MATCH'
         policy_error unless i == rules.length-1 && !target && value != 'REJECT'
         @final = value
         next
       end
       policy_error if !target || !tail.empty? || (opt && opt != 'no-resolve')
-      key = MATCH[kind] || policy_error
-      policy_error if opt && key != 'ip_cidr'
+      key = kind == 'RULE-SET' ? 'rule_set' : MATCH[kind] || policy_error
+      @sets.reference(value,opt) if key == 'rule_set'
+      policy_error if opt && !%w[ip_cidr rule_set].include?(key)
       value = Integer(value) if %w[port source_port].include?(key)
       value = value.downcase if key == 'network'
       rule = target == 'REJECT' ? {'action'=>'reject'} : {'outbound'=>target}

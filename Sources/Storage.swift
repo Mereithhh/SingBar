@@ -47,6 +47,11 @@ struct Group: Codable, Identifiable {
     }
 }
 struct Profile: Codable {
+    struct RuleSets: Codable {
+        let count:Int
+        let entries:Int
+        let remote:Int
+    }
     var groups: [Group]
     let primary: String?
     let nodeCount: Int
@@ -54,6 +59,16 @@ struct Profile: Codable {
     let updated: TimeInterval
     var format: String?
     var nodesOnly: Bool?
+    var ruleSets: RuleSets?
+    var onlineRules: Bool?
+    var ruleSetSummary: String? {
+        guard let sets = ruleSets else { return onlineRules == true ? "本次无规则集 · 刷新时允许下载在线规则" : nil }
+        let label = "\(sets.count) 个规则集，共 \(sets.entries) 条"
+        guard sets.remote > 0 else {
+            return label + (onlineRules == true ? " · 本次内嵌，刷新时允许下载" : " · 全部内嵌")
+        }
+        return label + " · \(sets.remote) 个在线来源" + (local == true ? "，本次下载" : "，随订阅更新")
+    }
     var probeReplaced: Bool?
     var generatedGroup: Bool?
     var generatedRoute: Bool?
@@ -231,7 +246,7 @@ struct Store {
             if let link {
                 let address = link.trimmingCharacters(in:.whitespacesAndNewlines)
                 try require((1...2_097_152).contains(address.utf8.count),"请提供不超过 2 MiB 的订阅或节点")
-                try require(["auto","nodes","pair"].contains(mode),"导入模式无效")
+                try require(["auto","nodes","pair","online"].contains(mode),"导入模式无效")
                 let input = Pipe()
                 pending = (input,Data(address.utf8))
                 p.standardInput = input

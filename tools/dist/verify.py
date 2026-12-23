@@ -21,7 +21,7 @@ for file in app.rglob("*"):
         assert file.suffix not in (".json",".srs",".yml",".yaml",".log")
         data = file.read_bytes()
         assert os.fsencode(Path.home()) + b"/" not in data, file
-for name in ("LICENSE","sing-box-LICENSE","ThirdPartyNotices.txt","sync.rb","node_links.rb","portable.rb","rule_files.rb"):
+for name in ("LICENSE","sing-box-LICENSE","ThirdPartyNotices.txt","sync.rb","node_links.rb","portable.rb","rule_files.rb","clash_sets.rb"):
     assert (contents / "Resources" / name).stat().st_size > 100
 for name in ("MacOS/SingBar", "Helpers/SingTunnel", "Helpers/SingWatch", "Helpers/SingBarCore"):
     binary = contents / name

@@ -72,13 +72,13 @@
       <div>
         <p class="kind">SwiftUI + AppKit · 原生浅色与深色界面</p>
         <h2 id="features">换客户端，先看配置会怎么变</h2>
-        <p>替换前，点「预览导入」。节点、策略组和规则各剩多少，DNS 用哪一套，都能提前看清。只导入节点会丢掉哪些设置，窗口里也会标出来。</p>
-        <p>转换在 Mac 上完成。原文件不动，确认后直接保存，不用再下载一次。</p>
-        <a href="import-preview.png">看首次导入的浅色预览 ↗</a>
+        <p>已有 Clash 分流表？点「预览导入」，看保留了多少节点、策略组和规则集。内嵌列表在 Mac 上转换。只有选「在线规则」才会下载 Clash 引用的外部列表。</p>
+        <p>同一份列表被十条规则引用，也只编译一份。确认后直接保存，原文件不动。<a href="https://github.com/Mereithhh/SingBar/blob/main/docs/measurements.md">查看 25 个分流用例的双内核对照</a></p>
+        <a href="replace-preview.png">只想导入节点？看会舍弃哪些设置 ↗</a>
       </div>
       <figure>
-        <a href="replace-preview.png"><img src="replace-preview.png" width="1060" height="860" loading="lazy" alt="替换前预览示例，策略组从 8 个变为 1 个，提示原规则和 DNS 不会导入"></a>
-        <figcaption>「仅节点」模式的替换预览 · 示例数据</figcaption>
+        <a href="import-preview.png"><img src="import-preview.png" width="1060" height="902" loading="lazy" alt="导入预览示例，42 条分流规则，3 个规则集，合计 10240 条，2 个在线来源"></a>
+        <figcaption>保存前确认规则集和更新方式 · 示例数据</figcaption>
       </figure>
     </div>
   </section>
@@ -187,7 +187,7 @@
       </details>
       <details>
         <summary>能用我已有的订阅吗？</summary>
-        <p>支持公网 HTTPS 直链、节点文本及 Base64、部分 Clash YAML 和 sing-box JSON。可以管理多份订阅，当前订阅自动更新，更新失败保留原配置。远程提供器和部分复杂规则无法直接导入，迁移前请核对<a href="https://github.com/Mereithhh/SingBar#订阅兼容性">兼容范围</a>。</p>
+        <p>支持公网 HTTPS 直链、节点文本及 Base64、部分 Clash YAML 和 sing-box JSON。当前订阅自动更新，失败保留原配置。在线规则会在预览、导入和订阅刷新时访问配置指定的地址，请只对可信来源启用。远程节点提供器和部分复杂规则无法直接导入，迁移前请核对<a href="https://github.com/Mereithhh/SingBar#订阅兼容性">兼容范围</a>。</p>
       </details>
     </div>
   </section>
