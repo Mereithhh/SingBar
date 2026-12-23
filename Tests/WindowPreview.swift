@@ -75,12 +75,16 @@ import AppKit
             return
         }
         let example = try ReplayDemo.make()
-        for (name,page) in [("overview",Page.overview),("inspector",.overview),("flows",.flows),("flow-small",.flows),("all-flows",.flows),("policies",.policies),("settings",.settings),
+        for (name,page) in [("overview",Page.overview),("inspector",.overview),("flows",.flows),("flow-small",.flows),("all-flows",.flows),("related",.flows),("related-small",.flows),("policies",.policies),("settings",.settings),
                             ("replay",.overview),("verified",.overview),("narrow",.overview)] {
             dash.page = page
             if name == "inspector" { dash.inspecting = dash.traffic.current[0] }
             if name != "inspector" { dash.inspecting = nil }
             if page == .flows { dash.selected = name == "all-flows" ? nil : dash.traffic.current[0].id }
+            if name.hasPrefix("related") {
+                dash.showRelated(.application("Safari"))
+                if name == "related-small" { dash.focus(dash.traffic.current[0]) }
+            }
             if name == "replay" || name == "settings" { m.phase = .off }
             if name == "verified",let row = example.contributors.first?.row,let group = example.exampleGroup {
                 let ticket = RouteChange(target:row,group:group,previous:group.members[0],selected:group.members[1],since:now)
@@ -91,8 +95,8 @@ import AppKit
                 m.current["开发工具"] = "新加坡 01"; dash.traffic = example.traffic; dash.showPeak() }
             dash.example = m.online || name == "settings" ? nil : example
             let view = NSHostingView(rootView:MainWindow(model:m,dash:dash))
-            view.appearance = NSAppearance(named:name == "verified" ? .darkAqua : .aqua)
-            let narrow = name == "narrow" || name == "flow-small"
+            view.appearance = NSAppearance(named:name == "verified" || name == "related-small" ? .darkAqua : .aqua)
+            let narrow = name == "narrow" || name.hasSuffix("-small")
             view.frame = NSRect(x:0,y:0,width:narrow ? 944 : 1100,height:narrow ? 624 : 706)
             view.layoutSubtreeIfNeeded()
             guard let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds) else { fatalError("bitmap") }

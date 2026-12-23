@@ -52,17 +52,7 @@ struct FlowList: View {
                 QueryField(text:$dash.search,prompt:compact ? "搜索" : "域名、应用、规则或出口")
                     .frame(minWidth:90,maxWidth:260)
             }.padding(14)
-            if let bucket = dash.exitFilter {
-                Button {
-                    dash.exitFilter = nil
-                } label: {
-                    HStack(spacing:6) {
-                        Text("出口 · " + bucket.exits.sorted().joined(separator:"、")).lineLimit(1)
-                        Image(systemName:"xmark.circle.fill")
-                    }.font(.system(size:12)).foregroundStyle(Palette.green)
-                }.buttonStyle(.plain).padding(.horizontal,16).padding(.bottom,10)
-                    .help("清除出口筛选")
-            }
+            if rows.query.filtered { subtotal(rows) }
             HStack(spacing:10) {
                 header("目的地",.host).frame(maxWidth:.infinity,alignment:.leading)
                 if !compact { Text("命中规则").frame(maxWidth:.infinity,alignment:.leading) }
@@ -75,7 +65,7 @@ struct FlowList: View {
                 VStack(spacing:9) {
                     Image(systemName:online ? "waveform.path.ecg" : "cable.connector.slash").font(.system(size:23))
                     Text(!online ? "连接后查看每条请求的去向" : dash.paused ? "已暂停采样" :
-                            dash.filter == .ended ? "暂无已结束的采样连接" : dash.search.isEmpty && dash.exitFilter == nil ? "等待新连接" : "没有匹配的连接")
+                            dash.filter == .ended ? "暂无已结束的采样连接" : !rows.query.filtered ? "等待新连接" : "没有匹配的连接")
                         .font(.system(size:13,weight:.medium))
                 }.foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
@@ -86,10 +76,12 @@ struct FlowList: View {
                                 .buttonStyle(.plain).help(row.host + " · " + row.path)
                                 .contextMenu {
                                     Button("查看分流详情") { dash.focus(row) }
+                                    RelatedActions(dash:dash,item:row)
+                                    Divider()
                                     Button("复制地址") { copyValue(row.host) }
                                     Button("复制出口链") { copyValue(row.path) }
                                 }
-                            Divider().padding(.horizontal,18)
+                                .overlay(alignment:.bottom) { Divider().padding(.horizontal,18) }
                         }
                     }
                 }
@@ -106,6 +98,28 @@ struct FlowList: View {
                 }
             }.captionLabel().frame(height:33).padding(.horizontal,16)
         }.panelSurface()
+    }
+    private func subtotal(_ rows:FlowRows) -> some View {
+        HStack(spacing:8) {
+            if let scope = rows.query.scope {
+                Button { dash.scope = nil } label: {
+                    HStack(spacing:6) {
+                        Text(scope.label).lineLimit(1).truncationMode(.middle)
+                        Image(systemName:"xmark.circle.fill")
+                    }.foregroundStyle(Palette.green)
+                }.buttonStyle(.plain).help(scope.label + " · 清除筛选")
+            }
+            Spacer(minLength:0)
+            if rows.query.live && rows.measured < rows.count {
+                Text("\(rows.measured)/\(rows.count) 条有速率").foregroundStyle(.secondary)
+            } else { Text("筛选合计").foregroundStyle(.secondary) }
+            Text("↓ " + (rows.measured == 0 ? "—" : Transfer.display(rows.subtotal.down,speed:rows.query.live)))
+                .foregroundStyle(Palette.green)
+            Text("↑ " + (rows.measured == 0 ? "—" : Transfer.display(rows.subtotal.up,speed:rows.query.live)))
+                .foregroundStyle(.primary)
+        }.font(.system(size:12,weight:.medium)).monospacedDigit().lineLimit(1)
+            .padding(.horizontal,16).padding(.bottom,10)
+            .help("只合计列表中可测量的连接。应用按识别出的名称匹配，可能漏掉短连接或未识别的应用。")
     }
     private func amount(_ value:Double?,live:Bool,color:Color) -> some View {
         Text(value.map { Transfer.display($0,speed:live) } ?? "—")
@@ -149,6 +163,21 @@ func copyValue(_ text: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text,forType:.string)
 }
+struct RelatedActions:View {
+    let dash:Dashboard
+    let item:Connection
+    var body:some View {
+        if !item.app.isEmpty {
+            Button("只看此应用") { dash.showRelated(.application(item.app),ended:!item.active) }
+        }
+        if item.host != "未知地址" {
+            Button("只看此目标") { dash.showRelated(.host(item.host),ended:!item.active) }
+        }
+        if !item.route.isEmpty {
+            Button("只看此出口") { dash.showRelated(.exits([item.exit]),ended:!item.active) }
+        }
+    }
+}
 struct FlowDetails: View {
     @ObservedObject var dash: Dashboard
     @ObservedObject var model: Model
@@ -178,6 +207,9 @@ struct FlowDetails: View {
                         detail(dash.paused ? "暂停时速率" : "实时速率","↓ " + Transfer.display(rate.down,speed:true) +
                                "     ↑ " + Transfer.display(rate.up,speed:true))
                     }
+                    Menu("查看相关连接") {
+                        RelatedActions(dash:dash,item:item)
+                    }.fixedSize()
                     detail("命中规则",item.explanation)
                     Button { dash.follow(item) } label: {
                         Label(item.ruleKey == "final" ? "查看分流规则" : "定位规则",systemImage:"list.bullet.rectangle")

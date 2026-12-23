@@ -4,21 +4,33 @@ import SwiftUI
 // Same fixture for both releases. No real profile, proxy or production traffic.
 // Repeating three changing frames exercises reordering and counter resets.
 @main @MainActor struct MonitorBench {
-    static func make(_ count:Int, epoch:Int) throws -> Data {
+    static func make(_ count:Int, epoch:Int,core:Bool = false) throws -> Data {
         var rows = [JSON]()
         for n in 0..<count {
             let i = (n * 73 + epoch) % count
-            let meta:JSON = ["host":"h\(i).example.org","destinationIP":"198.51.100.1","destinationPort":"443",
+            var meta:JSON = ["host":"h\(i).example.org","destinationIP":"198.51.100.1","destinationPort":"443",
                              "processPath":i%4 == 0 ? "/Applications/Test.app/Contents/MacOS/test" : "",
                              "network":"tcp","sourceIP":"192.0.2.3","sourcePort":String(i+1024),"type":"tun"]
-            let row:JSON = ["metadata":meta,"id":String(format:"f16ce110-77da-401c-bbe1-%012d",i),
+            if core { meta["dnsMode"] = "normal"; meta["type"] = "mixed/mixed-in" }
+            var row:JSON = ["metadata":meta,"id":String(format:"f16ce110-77da-401c-bbe1-%012d",i),
                             "chains":i%3 == 0 ? ["DIRECT"] : ["Exit \(i%7)","Group \(i%2)"],
                             "rule":"domain_suffix=example.org","start":"2026-12-23T03:00:00.331+08:00",
                             "download":1000*i+epoch*(i%57),"upload":20*i+epoch*(i%37)]
+            if core {
+                row["rulePayload"] = ""
+                row["rule"] = "domain_suffix=example.org => route(开发工具)"
+            }
             rows.append(row)
         }
-        return try JSONSerialization.data(withJSONObject:["connections":rows,"downloadTotal":9000000+epoch*count*57,
-                                                           "uploadTotal":400000+epoch*count*37],options:.sortedKeys)
+        var frame:JSON = ["connections":rows,"downloadTotal":9000000+epoch*count*57,"uploadTotal":400000+epoch*count*37]
+        if core {
+            frame["memory"] = 4718592
+            let data = try JSONSerialization.data(withJSONObject:frame,options:[.sortedKeys,.withoutEscapingSlashes])
+            // Match Go's encoding of > inside a rule action.
+            let text = String(decoding:data,as:UTF8.self).replacingOccurrences(of:">",with:"\\u003e")
+            return Data((text+"\n").utf8)
+        }
+        return try JSONSerialization.data(withJSONObject:frame,options:.sortedKeys)
     }
     static func measure(_ repetitions:Int, _ task:(Int)throws->Int) rethrows -> String {
         var list = [Double](), check = 0
@@ -42,16 +54,24 @@ import SwiftUI
 #endif
         return dash
     }
-    static func main() throws {
+    static func main() async throws {
         // Generate fixtures in a separate process. Foundation allocations for
         // building thousands of dictionaries must not contaminate UI memory.
         let dir = URL(fileURLWithPath:CommandLine.arguments[1])
+#if RENDER
+        if CommandLine.arguments.contains("--live") {
+            try await live(dir)
+            return
+        }
+#endif
         let prepare = CommandLine.arguments.contains("--prepare")
         if !prepare { print("microseconds, median/p95 after three warm-ups") }
         for count in [50,1000,5000] {
             let files = (1...3).map { dir.appendingPathComponent("\(count)-\($0).data") }
             if prepare {
-                for (i,file) in files.enumerated() { try make(count,epoch:i+1).write(to:file) }
+                for (i,file) in files.enumerated() {
+                    try make(count,epoch:i+1,core:CommandLine.arguments.contains("--core")).write(to:file)
+                }
                 continue
             }
             let sources = try files.map { try Data(contentsOf:$0) }
@@ -116,6 +136,57 @@ import SwiftUI
     }
 
 #if RENDER
+    // The Python driver moves real loopback bytes before every timed sample.
+    // This measures one refresh (including an offscreen draw), not frame rate.
+    static func live(_ dir:URL) async throws {
+        guard let port = Int(readLine() ?? ""), let count = Int(readLine() ?? ""), let token = readLine() else {
+            throw Failure("Missing local benchmark controller")
+        }
+#if LEGACY_TABLE
+        let api = Controller(port:port,token:token)
+#else
+        let api = Controller(port:port,token:token,directTags:["DIRECT"])
+#endif
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let model = Model(Store(root:dir.appendingPathComponent("empty"),bin:dir))
+        model.phase = .on
+        let dash = Dashboard()
+        dash.open(.overview)
+        let host = NSHostingView(rootView:MainWindow(model:model,dash:dash))
+        host.appearance = NSAppearance(named:.aqua)
+        host.frame = NSRect(x:0,y:0,width:1100,height:706)
+        let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)!
+        var fetch = [Double](), full = [Double]()
+        for i in 0..<36 {
+            print("sample")
+            fflush(stdout)
+            precondition(readLine() == "ready")
+            let t = DispatchTime.now().uptimeNanoseconds
+#if LEGACY_TABLE
+            let (frame,_) = try await api.frame()
+#else
+            let frame = try await api.frame()
+#endif
+            let parsed = DispatchTime.now().uptimeNanoseconds
+            precondition(frame.rows.count == count)
+            autoreleasepool {
+                dash.receive(frame)
+                host.layoutSubtreeIfNeeded()
+                host.cacheDisplay(in:host.bounds,to:bitmap)
+            }
+            let done = DispatchTime.now().uptimeNanoseconds
+            if i >= 4 {
+                fetch.append(Double(parsed-t)/1e6)
+                full.append(Double(done-t)/1e6)
+            }
+        }
+        precondition(dash.traffic.totals.down > 0 && !dash.contributors.isEmpty)
+        func result(_ times:[Double]) -> String {
+            let a = times.sorted()
+            return String(format:"%.3f/%.3f",a[a.count/2],a[Int(Double(a.count)*0.95)])
+        }
+        print("n=\(count) ms median/p95 request_and_parse=\(result(fetch)) through_draw=\(result(full)) footprint_MiB=\(footprint())")
+    }
     static func footprint() -> String {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout.size(ofValue:info)/4)

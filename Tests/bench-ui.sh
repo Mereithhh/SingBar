@@ -5,6 +5,8 @@ tmp="${SINGBAR_TMP:-$PWD/build/tests}"
 mkdir -p "$tmp"
 root="$PWD"
 flags=()
+fixture=()
+live=0
 for flag in "$@"; do
     case "$flag" in
         --baseline)
@@ -13,13 +15,16 @@ for flag in "$@"; do
             git archive v1.7.1 Sources Helper | tar -x -C "$root"
             flags+=(-D LEGACY_TABLE)
             ;;
-        --baseline-1.9.1)
-            root="$tmp/reference-1.9.1"
+        --baseline-1.9.1|--baseline-1.10.0)
+            version="${flag#--baseline-}"
+            root="$tmp/reference-$version"
             mkdir -p "$root"
-            git archive v1.9.1 Sources Helper | tar -x -C "$root"
+            git archive "v$version" Sources Helper | tar -x -C "$root"
             ;;
+        --core) fixture+=(--core) ;;
+        --live) flags+=(-D RENDER); live=1 ;;
         --render) flags+=(-D RENDER) ;;
-        *) echo "usage: $0 [--baseline | --baseline-1.9.1] [--render]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0] [--core] [--render | --live]" >&2; exit 2 ;;
     esac
 done
 files=()
@@ -30,5 +35,9 @@ xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-li
   ${flags[@]+"${flags[@]}"} "$root/Helper/Gate.swift" "${files[@]}" Tests/MonitorBench.swift -o "$tmp/monitor"
 fixtures="$(mktemp -d "$tmp/frames.XXXXXXXX")"
 trap 'rm -rf "$fixtures"' EXIT
-"$tmp/monitor" "$fixtures" --prepare
+if [[ $live == 1 ]]; then
+    python3 -B Tests/live_bench.py "$tmp/monitor" "$fixtures"
+    exit 0
+fi
+"$tmp/monitor" "$fixtures" --prepare ${fixture[@]+"${fixture[@]}"}
 /usr/bin/time -l "$tmp/monitor" "$fixtures"

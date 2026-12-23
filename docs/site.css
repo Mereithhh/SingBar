@@ -92,4 +92,4 @@ video{display:block;width:100%;max-height:80dvh;aspect-ratio:16/9}
 }
 @media(max-width:365px){.actions{gap:12px}.actions .cta{padding:10px 12px}.spec{font-size:12px}.switch a{padding-inline:5px}}
 @media(max-width:365px){.hero .kind:before{display:none}.hero .kind{font-size:12px;letter-spacing:0}}
-@media(min-width:1001px) and (max-height:700px){header{height:76px}.hero{padding-top:34px}}
+@media(min-width:1001px) and (max-height:700px){header{height:72px}.hero{padding-top:22px}figcaption{top:calc(100% + 16px)}}

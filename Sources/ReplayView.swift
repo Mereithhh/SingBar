@@ -185,6 +185,11 @@ private struct TrafficInspector: View {
                             }
                             step(item.path,last:true) { Text(dash.replay == nil ? "当前连接的实际出口链" : "采样时的实际出口链").captionLabel() }
                         }.padding(.top,18)
+                        if dash.replay == nil && dash.exampleGroup == nil {
+                            Menu("查看相关连接") {
+                                RelatedActions(dash:dash,item:item)
+                            }.fixedSize().padding(.top,8)
+                        }
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,3)
                 }
                 Divider()

@@ -10,7 +10,7 @@
 <meta property="og:image" content="https://mereithhh.github.io/SingBar/share.png">
 <meta name="theme-color" content="#f6fcfa">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="site.css?v=2">
 <script src="site.js" defer></script>
 </head>
 <body>
@@ -27,7 +27,7 @@
     <div class="copy">
       <p class="kind">开源 macOS 代理客户端 · 内置 sing-box</p>
       <h1 id="headline">谁在下载？<br><span>走了哪条线？</span></h1>
-      <p class="intro">点开流量曲线，找到占带宽的应用，看它命中了哪条规则。换个节点，再用新连接验证出口。</p>
+      <p class="intro">点开流量曲线，看看 Safari 一共占了多少带宽、每条连接走了哪个节点。换条线路，再用新连接验证出口。</p>
       <div class="actions">
         <a class="cta" href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 16v4h18v-4"/></svg>
@@ -38,7 +38,7 @@
           看 15 秒演示
         </a>
       </div>
-      <p class="spec">macOS 14+ · Apple 芯片与 Intel · 35.2 MB</p>
+      <p class="spec">macOS 14+ · Apple 芯片与 Intel 通用 · DMG</p>
       <p class="spec">使用临时签名，尚未通过 Apple 公证 · <a href="#trust">首次打开说明</a></p>
     </div>
     <figure>
@@ -48,7 +48,7 @@
       <figcaption>
         <div class="switch" role="group" aria-label="浏览应用截图">
           <a href="overview.png" aria-current="true" data-note="实时概览中的下载曲线和连接排行">实时流量</a>
-          <a href="flows.png" data-note="每条连接的应用、规则和实际出口">连接分流</a>
+          <a href="related.png" data-note="查看 Safari 的上下行合计和每条连接的出口">应用分流</a>
           <a href="verified.png" data-note="通过新连接验证切换后的出口">换线验证</a>
           <a href="settings.png" data-note="管理多个订阅、查看用量和到期时间">订阅管理</a>
         </div>
@@ -79,6 +79,11 @@
         <summary>本机代理就绪，为什么浏览器还没走代理？</summary>
         <p>默认只在本机提供 HTTP 和 SOCKS5 代理。点左下角的 <code>127.0.0.1:7897</code> 复制地址，粘贴到目标应用的代理设置里。要让整台 Mac 按规则分流，请先退出其他隧道客户端，然后选「改用整机 TUN…」。首次安装服务需要管理员确认，日常连接复用授权。升级、修复和卸载服务时需要再次确认。</p>
         <p><a href="local.png">查看应用中的操作位置</a></p>
+      </details>
+      <details>
+        <summary>怎么查看一个应用占了多少带宽？</summary>
+        <p>打开「连接与分流」，点一条已识别的连接，选「查看相关连接 → 只看此应用」。列表上方会合计同名应用的下载和上传速率。也可以按目标或出口筛选。未识别的连接和两次采样之间结束的短连接可能漏掉。</p>
+        <p><a href="related.png">查看 Safari 示例</a> · <a href="https://github.com/Mereithhh/SingBar/blob/main/docs/measurements.md">查看性能实测</a></p>
       </details>
       <details>
         <summary>能用我已有的订阅吗？</summary>

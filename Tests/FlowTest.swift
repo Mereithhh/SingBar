@@ -96,6 +96,35 @@ extension ReplayTest {
         precondition(dash.traffic.current[0].app == "Local App" && dash.traffic.current[0].rate == nil)
         try receive(19,[flow(2,1,1,start:19)])
         precondition(dash.traffic.current[0].app.isEmpty && dash.traffic.knownApp(observed) == nil)
+        let sameName = "/Applications/Safari.app/Contents/MacOS/Safari"
+        try receive(20,[flow(1,10,2,app:sameName),flow(2,1,5,app:"Safari"),flow(3,1,5,app:"Safari Beta")])
+        try receive(21,[flow(1,20,4,app:sameName),flow(2,5,6,"本地网络",app:"Safari"),flow(3,51,5,app:"Safari Beta"),
+                        flow(4,1,8),flow(5,10,30,app:"Safari")])
+        let peer = dash.traffic.current[3]
+        dash.traffic.identify([peer.id:AppMatch(name:"Safari",start:peer.started)])
+        dash.showRelated(.application("Safari"))
+        precondition(dash.rows.map(\.id) == ["1","2","4","5"] && dash.rows.measured == 2)
+        precondition(dash.rows.subtotal == Transfer(down:14,up:3))
+        dash.filter = .direct
+        precondition(dash.rows.map(\.id) == ["2"] && dash.rows.subtotal == Transfer(down:4,up:1))
+        let chosen = dash.rows[0]
+        dash.follow(chosen)
+        dash.returnToFlow()
+        precondition(dash.scope == .application("Safari") && dash.filter == .direct && dash.rows.count == 1)
+        dash.filter = .all
+        dash.search = "Host1"
+        precondition(dash.rows.measured == 1 && dash.rows.subtotal == Transfer(down:10,up:2))
+        dash.showRelated(.host(chosen.host))
+        precondition(dash.rows.count == 1 && dash.rows[0].id == "2" && dash.selected == nil)
+        dash.showRelated(.exits(["直连","本地网络"]))
+        dash.displayRates = false
+        precondition(dash.rows.measured == 1 && dash.rows.subtotal == Transfer(down:5,up:6))
+        try receive(22,[])
+        dash.showRelated(.application("Safari"),ended:true)
+        precondition(dash.rows.measured == 4 && dash.rows.subtotal == Transfer(down:36,up:48))
+        dash.closeWindow()
+        precondition(dash.scope == nil && dash.rows.isEmpty)
+        print("exact app name, target, exit, search, measured coverage, ended totals and return navigation OK")
         print("live rates, unknown vs idle, filters, custom direct tags, selection, cache invalidation and replay identity OK")
     }
 

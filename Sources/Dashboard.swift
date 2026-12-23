@@ -37,7 +37,7 @@ struct RouteRule: Identifiable {
     @Published var page = Page.overview { didSet {
         guard oldValue != page else { return }
         replay = nil; inspecting = nil; example = nil
-        search = ""; selected = nil; filter = .all; exitFilter = nil; origin = nil
+        search = ""; selected = nil; filter = .all; scope = nil; origin = nil
         // The two live pages use the same sampler and attribution results.
         // Restarting it discards the current one-second measurement.
         if !(oldValue.live && page.live && api != nil && sampler != nil) { reconcile() }
@@ -63,13 +63,13 @@ struct RouteRule: Identifiable {
         let id:String
         let search:String
         let filter:FlowFilter
-        let exit:Bucket?
+        let scope:FlowScope?
         let rule:String
     }
     @Published private(set) var origin: FlowOrigin?
     @Published var matchingOnly = false
     @Published var filter = FlowFilter.all
-    @Published var exitFilter: Bucket?
+    @Published var scope:FlowScope?
     @Published var seconds = 60
     @Published var paused = false { didSet { reconcile() } }
     @Published var samplingError: String?
@@ -123,7 +123,7 @@ struct RouteRule: Identifiable {
         api = source
         sessionRevision += 1
         replay = nil; inspecting = nil; change = nil; example = nil
-        traffic = Traffic(); rules = []; selected = nil; samplingError = nil; exitFilter = nil; origin = nil
+        traffic = Traffic(); rules = []; selected = nil; samplingError = nil; scope = nil; origin = nil
         search = ""
         if paused { paused = false } else { reconcile() }
     }
@@ -137,14 +137,19 @@ struct RouteRule: Identifiable {
         origin = nil
         matchingOnly = false
         self.page = page
-        if page == .flows { filter = .all; search = ""; selected = nil; exitFilter = nil }
+        if page == .flows { filter = .all; search = ""; selected = nil; scope = nil }
+    }
+    func showRelated(_ field:FlowScope,ended:Bool = false) {
+        open(.flows)
+        scope = field
+        if ended { filter = .ended }
     }
     func focus(_ row: Connection) {
         if page != .flows { open(.flows) }
         selected = row.id
     }
     func follow(_ row:Connection, group:Group? = nil) {
-        let saved = FlowOrigin(id:row.id,search:search,filter:filter,exit:exitFilter,rule:row.ruleKey)
+        let saved = FlowOrigin(id:row.id,search:search,filter:filter,scope:scope,rule:row.ruleKey)
         if let group {
             groupID = group.id
             open(.policies)
@@ -159,7 +164,7 @@ struct RouteRule: Identifiable {
         open(.flows)
         search = saved.search
         filter = saved.filter
-        exitFilter = saved.exit
+        scope = saved.scope
         selected = saved.id
     }
     var matchedRules:[RouteRule] {
@@ -169,7 +174,7 @@ struct RouteRule: Identifiable {
     func openExit(_ bucket: Bucket) {
         open(.flows)
         if bucket.exits == ["直连"] && traffic.current.allSatisfy({ $0.direct == ($0.exit == "直连") }) { filter = .direct }
-        else { exitFilter = bucket }
+        else { scope = .exits(bucket.exits) }
     }
     func closeWindow() {
         if confirmTunnel { confirmTunnel = false }
@@ -181,7 +186,7 @@ struct RouteRule: Identifiable {
         origin = nil
         matchingOnly = false
         selected = nil
-        exitFilter = nil
+        scope = nil
         search = ""
         filter = .all
         samplingError = nil
@@ -301,7 +306,7 @@ struct RouteRule: Identifiable {
     }
     var rows: FlowRows {
         let query = FlowQuery(filter:page == .overview ? .all : filter,
-                              exits:page == .overview ? nil : exitFilter?.exits,
+                              scope:page == .overview ? nil : scope,
                               search:page == .overview ? "" : search.trimmingCharacters(in:.whitespacesAndNewlines),
                               sort:sortBy, descending:descending, live:showingRates)
         if let cachedRows, cachedRows.query == query { return cachedRows }

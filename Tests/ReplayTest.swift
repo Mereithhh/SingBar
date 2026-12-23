@@ -9,6 +9,7 @@ import Darwin
         let args = CommandLine.arguments
         let store = Store(root:URL(fileURLWithPath:args[2]),bin:URL(fileURLWithPath:args[1]).appendingPathComponent("Contents"))
         try store.prepare()
+        coreSnapshots()
         try snapshots()
         try lookup()
         try flowTable()
@@ -340,6 +341,15 @@ import Darwin
         dash.bind(api)
         dash.receive(try await api.frame())
         let first = openEcho(port); defer { close(first) }
+        let bytes = try await api.request("/connections")
+        let live = compareSnapshot(bytes,tags:api.directTags)
+        precondition(live?.rows.count == 1)
+        if let snapshot = CoreSnapshot.decode(bytes,directTags:api.directTags) {
+            precondition(snapshot.rows == live?.rows && snapshot.totals == live?.totals)
+            print("real /connections matched compact schema and Foundation")
+        } else {
+            print("real /connections used compatible Foundation decoder")
+        }
         dash.receive(try await api.frame())
         dash.showPeak()
         guard let row = dash.contributors.first?.row else { fatalError("real echo missing from replay") }

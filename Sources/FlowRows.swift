@@ -1,12 +1,27 @@
 import Foundation
 
+// Exact matches on fields shown in the table, separate from free-text search.
+enum FlowScope:Equatable {
+    case application(String)
+    case host(String)
+    case exits(Set<String>)
+    var label:String {
+        switch self {
+        case .application(let name): return "应用 · " + name
+        case .host(let host): return "目标 · " + host
+        case .exits(let names): return "出口 · " + names.sorted().joined(separator:"、")
+        }
+    }
+}
+
 struct FlowQuery: Equatable {
     let filter:FlowFilter
-    let exits:Set<String>?
+    let scope:FlowScope?
     let search:String
     let sort:Dashboard.SortKey
     let descending:Bool
     let live:Bool
+    var filtered:Bool { scope != nil || filter != .all || !search.isEmpty }
 }
 
 // The table is a permutation of row indices. Selection, disclosure and window
@@ -16,6 +31,8 @@ struct FlowRows: RandomAccessCollection {
     private let source: [Connection]
     private let order: [Int]
     let identified: Int
+    let subtotal:Transfer
+    let measured:Int
     var startIndex:Int { 0 }
     var endIndex:Int { order.count }
     subscript(position:Int) -> Connection { source[order[position]] }
@@ -24,18 +41,41 @@ struct FlowRows: RandomAccessCollection {
         query = q
         source = rows
         var hits = [Int](), matched = 0
+        var names = [String:String]()
+        var sum = Transfer.zero, samples = 0
+        let summarize = q.filtered
         hits.reserveCapacity(rows.count)
         var search = FlowSearch(q.search)
         for i in rows.indices {
             let row = rows[i]
-            if let exits = q.exits, !exits.contains(row.exit) { continue }
             if q.filter == .direct && !row.direct { continue }
             if q.filter == .proxy && (row.direct || row.route.isEmpty) { continue }
+            switch q.scope {
+            case .application(let app):
+                if row.process.isEmpty {
+                    guard row.matchedApp == app else { continue }
+                } else if let name = names[row.process] {
+                    guard name == app else { continue }
+                } else {
+                    let name = row.app
+                    if names.count < 256 { names[row.process] = name }
+                    guard name == app else { continue }
+                }
+            case .host(let host): guard row.host == host else { continue }
+            case .exits(let exits): guard exits.contains(row.exit) else { continue }
+            case nil: break
+            }
             if !q.search.isEmpty && !search.matches(row) { continue }
             hits.append(i)
             if !row.process.isEmpty || row.matchedApp != nil { matched += 1 }
+            if summarize, let amount = q.live ? row.rate : row.bytes {
+                sum = sum + amount
+                samples += 1
+            }
         }
         identified = matched
+        subtotal = sum
+        measured = samples
         func sorted<T:Comparable>(_ value:(Connection)->T) -> [Int] {
             var keys = hits.map { (key:value(rows[$0]),index:$0) }
             keys.sort { q.descending ? $0.key > $1.key : $0.key < $1.key }

@@ -77,7 +77,7 @@ struct Connection: Identifiable, Equatable {
         }
         return (process as NSString).lastPathComponent
     }
-    fileprivate init?(_ item: ConnectionSnapshot.Row, directTags:Set<String>?) {
+    init?(_ item: ConnectionSnapshot.Row, directTags:Set<String>?) {
         guard let uid = item.id, !uid.isEmpty, let meta = item.metadata else { return nil }
         id = uid
         let address = meta.destinationIP ?? ""
@@ -85,9 +85,13 @@ struct Connection: Identifiable, Equatable {
         port = meta.destinationPort?.value ?? ""
         host = domain.isEmpty ? (address.isEmpty ? "未知地址" : address) : domain
         let ip = address.isEmpty ? host : address
-        destination = port.isEmpty ? ip : (ip.contains(":") ? "[\(ip)]" : ip) + ":" + port
+        destination = port.isEmpty ? ip : (ip.utf8.contains(58) ? "[\(ip)]" : ip) + ":" + port
         process = meta.processPath.flatMap { $0.isEmpty ? nil : $0 } ?? meta.process ?? ""
-        transport = (meta.network ?? "").uppercased()
+        switch meta.network {
+        case "tcp": transport = "TCP"
+        case "udp": transport = "UDP"
+        default: transport = (meta.network ?? "").uppercased()
+        }
         inbound = meta.type ?? ""
         ruleKey = item.rule ?? ""
         payload = item.rulePayload
@@ -99,11 +103,12 @@ struct Connection: Identifiable, Equatable {
     }
 }
 
-private struct ConnectionSnapshot: Decodable {
+struct ConnectionSnapshot: Decodable {
     static let tagsKey = CodingUserInfoKey(rawValue:"SingBar.directTags")!
     static let lookupKey = CodingUserInfoKey(rawValue:"SingBar.lookupPort")!
     struct Port: Decodable {
         let value: String
+        init(value:String) { self.value = value }
         init(from decoder:Decoder) throws {
             let c = try decoder.singleValueContainer()
             if let s = try? c.decode(String.self) { value = s }
@@ -168,6 +173,13 @@ struct Frame {
     let rows: [Connection]
     let lookup:AppLookup?
     init(bytes:Data,at time:Date = Date(),directTags:Set<String>? = nil,lookupPort:Int? = nil) throws {
+        if lookupPort == nil, let live = CoreSnapshot.decode(bytes,directTags:directTags) {
+            self.time = time
+            rows = live.rows
+            totals = live.totals
+            lookup = nil
+            return
+        }
         let decoder = JSONDecoder()
         decoder.userInfo[ConnectionSnapshot.tagsKey] = directTags
         decoder.userInfo[ConnectionSnapshot.lookupKey] = lookupPort

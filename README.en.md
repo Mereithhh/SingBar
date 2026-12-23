@@ -33,9 +33,11 @@ For system routing, quit other tunnel clients, choose **改用整机 TUN…** an
 
 ## Follow a request
 
-![Live rates, an active connection and its routing decision](docs/flows.png)
+![Four Safari connections, their combined rate and routing details using demo data](docs/related.png)
 
 Open **连接与分流** to see live upload and download rates, sorted by download speed. A dash means there is no valid interval yet. `0 B/s` means the connection was idle. Select **累计** for totals. Direct routes are identified by type even if their names are customized.
+
+Select a Safari connection and choose **查看相关连接 → 只看此应用** to see the combined download and upload rates for Safari. You can also filter by destination or actual exit and refine the results with search. App filters match identified names only. The rate subtotal excludes rows without a valid interval.
 
 Select an exit on the overview to filter connections, or scrub back up to 15 minutes. After changing a group, open a new connection from the same app to the same destination within 30 seconds. Existing connections may keep their previous exit. When the original app is known, verification requires a matching app name. Otherwise SingBar only confirms the destination's route. You can undo the change.
 

@@ -6,7 +6,7 @@
 
 [直接下载](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg) · macOS 14+ · Apple 芯片和 Intel 通用 · 内置内核 · [首次打开说明（未公证）](#安装)
 
-[English](README.en.md) · [15 秒高清演示](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [订阅兼容性](#订阅兼容性) · [实测数据](docs/measurements.md) · [讨论](https://github.com/Mereithhh/SingBar/discussions/1)
+[官网与安装说明](https://mereithhh.github.io/SingBar/) · [English](README.en.md) · [15 秒高清演示](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [订阅兼容性](#订阅兼容性) · [实测数据](docs/measurements.md) · [讨论](https://github.com/Mereithhh/SingBar/discussions/1)
 
 ![拖动流量峰值、查看分流、切换并验证出口。15 秒离线示例。](docs/demo.gif)
 
@@ -46,12 +46,13 @@ SingBar 是用 SwiftUI 和 AppKit 开发的开源菜单栏客户端，使用 [si
 
 - **正在下载时**，打开「连接与分流」就能看到每条连接的实时上下行，默认按下载速率从高到低排列。点「累计」看总量。短横线表示还算不出速率，`0 B/s` 表示本次采样没有传输。
 - **想知道为什么走这条线路**，点一行看应用、命中规则和实际出口。可直接定位规则，也能筛选直连或代理。直连按配置类型识别，支持自定义名称。点「识别应用」可以补查当前用户的活跃连接。
+- **想看整个 Safari 占了多少带宽**，选中一条 Safari 连接，点「查看相关连接 → 只看此应用」。列表上方合计当前筛选结果的上下行。也能按目标或实际出口查看，再输入关键词缩小范围。应用按已识别的名称匹配，未识别的连接不计入该应用，缺少有效采样的连接不计入速率。
 - **峰值过去后**，拖动曲线查看那一秒的主要贡献者。点「返回实时」继续看当前速率。采样只保留在内存里，最小化或完全遮挡窗口时暂停，关闭窗口时清空。
 - **需要换线时**，在详情里更改策略组，用原应用在 30 秒内向相同目标发起新连接。原连接可能沿用旧出口。如果原应用已知，必须匹配同名应用才会确认。原应用未知时只核对目标出口。可以撤销切换。
 
-| [连接与分流](docs/flows.png) | [切换后的新连接验证](docs/verified.png) |
+| [按应用查看流量](docs/related.png) | [切换后的新连接验证](docs/verified.png) |
 | --- | --- |
-| ![筛选连接、查看实际出口和规则](docs/flows.png) | ![深色模式下验证新出口，支持撤销](docs/verified.png) |
+| ![示例中的四条 Safari 连接及筛选合计](docs/related.png) | ![深色模式下验证新出口，支持撤销](docs/verified.png) |
 
 未连接时显示本机网络接口计数，连接后显示经内核处理的流量。采样间隔约一秒，短连接可能被漏掉。出口占比按活动连接累计字节计算。网卡累计、内核累计、服务商计费是三种不同口径。
 
