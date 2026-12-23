@@ -14,6 +14,7 @@ import Darwin
         try snapshots()
         try lookup()
         try flowTable()
+        try idleSamples()
         try applicationRates()
         try manyFlows()
         try device()
@@ -321,7 +322,7 @@ import Darwin
         let dash = Dashboard(monitorDevice:true)
         dash.bind(api)
         dash.visible = true
-        for await frame in dash.$traffic.values where frame.last != nil { break }
+        for await frame in dash.feed.$traffic.values where frame.last != nil { break }
         let original = dash.traffic.totals.down
         let reader = Task.detached {
             var request:UInt8 = 68
@@ -335,7 +336,7 @@ import Darwin
             }
         }
         var ticks = 0
-        for await frame in dash.$traffic.values {
+        for await frame in dash.feed.$traffic.values {
             guard let rate = frame.rate else { continue }
             precondition(!dash.onDevice && dash.replay == nil)
             if rate.down > 0 {

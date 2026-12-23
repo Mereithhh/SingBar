@@ -5,13 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SingBar · 看懂 Mac 上的每一次下载</title>
 <meta name="description" content="开源 macOS 菜单栏代理客户端。看实时下载、查分流规则、验证新出口。本地转换订阅，内置 sing-box，Apple 芯片和 Intel 通用。">
+<link rel="canonical" href="https://mereithhh.github.io/SingBar/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SingBar">
+<meta property="og:url" content="https://mereithhh.github.io/SingBar/">
 <meta property="og:title" content="SingBar · 谁在下载，走了哪条线？">
 <meta property="og:description" content="原生 Mac 客户端，在实时曲线上找出下载高峰，追踪到应用、规则和出口。开源，直接下载 DMG。">
 <meta property="og:image" content="https://mereithhh.github.io/SingBar/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SingBar 的实时下载、上传曲线和分流出口，使用示例数据">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f6fcfa">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="site.css?v=2">
-<script src="site.js" defer></script>
+<link rel="stylesheet" href="site.css?v=3">
+<script src="site.js?v=3" defer></script>
 </head>
 <body>
 <header class="wrap">
@@ -38,8 +46,8 @@
           看 15 秒演示
         </a>
       </div>
-      <p class="spec">macOS 14+ · Apple 芯片与 Intel 通用 · 约 35 MB</p>
-      <p class="spec">使用临时签名，尚未通过 Apple 公证 · <a href="#trust">首次打开说明</a></p>
+      <p class="spec">macOS 14+ · Apple 芯片与 Intel 通用 · 约 36 MB</p>
+      <p class="spec">临时签名，未经 Apple 公证 · <a href="#trust">首次打开说明</a><button id="share" type="button" hidden aria-live="polite">复制官网链接</button></p>
     </div>
     <figure>
       <a id="enlarge" href="overview.png" aria-label="查看大图">
@@ -110,9 +118,34 @@
   <a href="https://github.com/Mereithhh/SingBar/discussions/1">反馈</a>
   <a lang="en" href="https://github.com/Mereithhh/SingBar/blob/main/README.en.md">English</a>
 </footer>
-<dialog aria-label="SingBar 离线示例">
+<dialog id="demo" aria-label="SingBar 离线示例">
   <div class="bar"><span>离线示例 · 模拟流量</span><button type="button" aria-label="关闭演示">关闭 ✕</button></div>
   <video controls playsinline muted preload="none" src="demo.mp4" aria-label="拖动曲线查看峰值，选择节点，验证新的连接"></video>
+</dialog>
+<dialog id="setup" aria-labelledby="setup-title">
+  <div class="setup-content">
+    <div class="bar">
+      <span>SingBar &nbsp; / &nbsp; macOS 14+</span>
+      <button type="button" aria-label="关闭安装说明" autofocus>✕</button>
+    </div>
+    <h2 id="setup-title">下载后，把 SingBar 拖到应用程序</h2>
+    <p>在「下载」里双击 <strong>SingBar-macOS.dmg</strong>。如果已安装旧版，请先断开并退出。</p>
+    <div class="drag" aria-hidden="true">
+      <div><img src="icon.png" width="72" height="72" alt="">SingBar</div>
+      <svg width="68" height="24" viewBox="0 0 68 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h60m-10-10 10 10-10 10"/></svg>
+      <div>
+        <svg width="72" height="72" viewBox="0 0 72 72">
+          <path fill="#49a8d9" d="M4 16q0-6 6-6h17l7 6h28q6 0 6 6v34q0 6-6 6H10q-6 0-6-6Z"/>
+          <rect x="4" y="21" width="64" height="41" rx="6" fill="#80cefa"/>
+          <path fill="none" stroke="#1975ac" stroke-linecap="round" stroke-width="3.6" d="m24 52 14-24m-5 0 14 24M22 45h28"/>
+        </svg>
+        应用程序
+      </div>
+    </div>
+    <p>推出磁盘映像，从「应用程序」启动。先点「体验离线示例」，或粘贴自己的订阅，点「校验并连接」。</p>
+    <p class="warning">本版尚未通过 Apple 公证。<a href="#trust">首次打开遇到提示？</a></p>
+    <div class="retry">没开始下载？<a href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">重新下载</a> · <a href="https://github.com/Mereithhh/SingBar/releases/latest">版本与校验值 ↗</a></div>
+  </div>
 </dialog>
 </body>
 </html>

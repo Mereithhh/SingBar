@@ -33,6 +33,12 @@ struct RouteRule: Identifiable {
     }
 }
 
+// Chart-only observations keep the live time axis moving without rebuilding
+// the sidebar, lists, inspectors or their caches on unchanged samples.
+@MainActor final class TrafficFeed:ObservableObject {
+    @Published fileprivate(set) var traffic = Traffic()
+}
+
 @MainActor final class Dashboard: ObservableObject {
     @Published var page = Page.overview { didSet {
         guard oldValue != page else { return }
@@ -43,8 +49,14 @@ struct RouteRule: Identifiable {
         // Restarting it discards the current one-second measurement.
         if !(oldValue.live && page.live && api != nil && sampler != nil) { reconcile() }
     } }
-    @Published var traffic = Traffic() {
-        didSet { cachedRows = nil; cachedBuckets = nil; cachedApps = nil }
+    let feed = TrafficFeed()
+    var traffic:Traffic {
+        get { feed.traffic }
+        set {
+            objectWillChange.send()
+            cachedRows = nil; cachedBuckets = nil; cachedApps = nil
+            feed.traffic = newValue
+        }
     }
     @Published var displayRates = true
     var showingRates:Bool { page == .flows && filter != .ended && displayRates }
@@ -342,6 +354,17 @@ struct RouteRule: Identifiable {
     }
     func receive(_ frame:Frame) {
         if let last = traffic.last, frame.time <= last { return }
+        // The open inspector shows sample time. A pending receipt must also
+        // redraw on the first sample past its deadline, even with no traffic.
+        let deadlinePassed = change.map {
+            $0.evidence == nil && !$0.timedOut(at:traffic.last) && $0.timedOut(at:frame.time)
+        } ?? false
+        if inspecting == nil, !deadlinePassed, traffic.unchanged(frame) {
+            feed.traffic.appendIdleSample(at:frame.time)
+            expireHistory(at:frame.time)
+            refreshInspection()
+            return
+        }
         let prior = page == .flows && filter != .ended && !search.isEmpty ? cachedRows : nil
         let previous = traffic.append(frame)
         if showingApplications, !namesDue, frame.lookup == nil, let previous {

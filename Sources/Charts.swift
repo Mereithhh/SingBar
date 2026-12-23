@@ -74,7 +74,13 @@ private struct Curves: View, Equatable {
 
 struct ThroughputChart: View {
     @ObservedObject var dash: Dashboard
+    @ObservedObject private var feed:TrafficFeed
     let scope: String
+    init(dash:Dashboard,scope:String) {
+        self.dash = dash
+        feed = dash.feed
+        self.scope = scope
+    }
     private func metric(_ name: String, _ value: Double?, _ color: Color, _ mode: Dashboard.ChartMode) -> some View {
         Button {
             dash.chartMode = dash.chartMode == mode ? .both : mode
@@ -96,8 +102,9 @@ struct ThroughputChart: View {
         let data = dash.timeline
         let stop = dash.chartEnd
         let rate = dash.displayedSample?.rate
+        let mode = dash.chartMode
         let maxValue = data.reduce(0.0) { result,p in
-            max(result,dash.chartMode == .up ? 0 : p.rate.down,dash.chartMode == .down ? 0 : p.rate.up)
+            max(result,mode == .up ? 0 : p.rate.down,mode == .down ? 0 : p.rate.up)
         }
         let limit = max(1024,maxValue * 1.12)
         VStack(alignment:.leading,spacing:10) {

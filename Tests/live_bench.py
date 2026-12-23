@@ -5,7 +5,10 @@ import json, os, resource, secrets, shutil, socket, subprocess, sys, tempfile, t
 
 os.umask(0o077)
 host = "127.0.0.1"
-count = 512
+idle = "--idle" in sys.argv[3:]
+count = int(os.environ.get("ROWS", "512")) if idle else 512
+if count < 0:
+    sys.exit("ROWS must be nonnegative")
 # Each connection holds two sockets in this process and two in the core.
 soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
 needed = 2 * count + 128
@@ -71,11 +74,12 @@ with tempfile.TemporaryDirectory(dir=sys.argv[2]) as scratch, ExitStack() as sta
     bench = subprocess.Popen([sys.argv[1], scratch, "--live"], stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, text=True)
     stack.callback(stop, bench)
-    print(control, count, token, sep="\n", file=bench.stdin, flush=True)
+    extra = (engine.pid, proxy) if idle else ()
+    print(control, count, token, *extra, sep="\n", file=bench.stdin, flush=True)
     payload = b"x" * 8192
     for line in bench.stdout:
         if line.strip() != "sample":
-            print(line.strip())
+            print(line.strip(), flush=True)
             continue
         server.sendall(payload)
         assert client.recv(len(payload), socket.MSG_WAITALL) == payload

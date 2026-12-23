@@ -216,6 +216,31 @@ struct Traffic {
     var last: Date?
     var latest: Sample? { last == samples.last?.time ? samples.last : nil }
     var rate: Transfer? { latest?.rate }
+    // The chart still advances once a second when nothing is moving. A zero
+    // total alone is insufficient: sockets, names and routes can change.
+    func unchanged(_ frame:Frame) -> Bool {
+        guard continuous, let last, frame.time > last, frame.time.timeIntervalSince(last) < 3.5,
+              let latest, latest.rate == .zero, latest.leaders.isEmpty,
+              frame.totals == totals, frame.rows.count == current.count,
+              !recent.contains(where:{ frame.time.timeIntervalSince($0.ended ?? frame.time) > 900 })
+        else { return false }
+        for i in current.indices {
+            let old = current[i]
+            guard old.rate == .zero, old.id == frame.rows[i].id else { return false }
+            var next = frame.rows[i]
+            if next.process.isEmpty, let hit = recognized[next.id], hit.start == next.started {
+                next.matchedApp = hit.name
+            }
+            next.rate = .zero
+            guard old == next else { return false }
+        }
+        return true
+    }
+    mutating func appendIdleSample(at time:Date) {
+        last = time
+        samples.append(.init(time:time,rate:.zero))
+        trimSamples(at:time)
+    }
     mutating func appendDevice(_ counters:[String:Transfer],at now:Date = Date()) {
         let interval = now.timeIntervalSince(last ?? now)
         if let last, now <= last { return }

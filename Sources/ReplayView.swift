@@ -312,7 +312,7 @@ struct ChangeReceipt: View {
         if let r = ticket.evidence { return (ticket.target.app.isEmpty ? "已核对目标出口 · " : "已核对应用和出口 · ") + r.exit }
         if let r = ticket.different { return "新连接走了其他路径 · " + r.exit }
         if !dash.page.live || dash.paused { return "采样暂停 · 尚未验证" }
-        if let t = dash.traffic.last,t.timeIntervalSince(ticket.since) > 30 { return "30 秒内未确认匹配的新连接" }
+        if ticket.timedOut(at:dash.traffic.last) { return "30 秒内未确认匹配的新连接" }
         if ticket.awaitingApp { return "同一目标出现新连接，尚未确认应用" }
         return "已选择 · 等待新连接"
     }
@@ -331,7 +331,7 @@ struct ChangeReceipt: View {
                     Button { dash.change = nil } label: { Image(systemName:"xmark.circle") }.help("收起验证结果")
                 }
             }.buttonStyle(.borderless).font(.system(size:12))
-            let timedOut = (dash.traffic.last?.timeIntervalSince(ticket.since) ?? 0) > 30
+            let timedOut = ticket.timedOut(at:dash.traffic.last)
             let detail = ticket.evidence?.path ?? ticket.different?.path ?? (timedOut ? "可在连接列表核对出口" : "再次访问以核对出口")
             Text(ticket.target.host + " · " + detail).captionLabel().lineLimit(compact ? 1 : 2).help(detail)
             if dash.exampleGroup != nil && ticket.evidence == nil {

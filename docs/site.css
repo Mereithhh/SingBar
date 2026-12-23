@@ -51,6 +51,21 @@ dialog::backdrop{background:#02161bce}
 .bar{justify-content:space-between;padding:4px 10px 4px 20px;font-size:14px}
 button{background:none;border:0;color:white;cursor:pointer;padding:12px;font:inherit}
 button:hover{color:#95ffdf}
+#share{margin-left:1em;padding:0;color:var(--green);text-decoration:underline;text-underline-offset:.23em}
+#share:before{content:"";border-left:1px solid #98b8ae;position:relative;right:.5em}
+#setup{background:white;color:var(--ink);width:min(92vw,510px);max-height:92dvh}
+.setup-content{padding:12px clamp(18px,5vw,32px) 24px}
+#setup .bar{padding:0;color:var(--green);font-weight:600}
+#setup button{color:var(--ink);font-size:17px;line-height:1;margin-right:-10px;border-radius:50%}
+#setup button:hover{background:#eaf7f3}
+#setup h2{font-size:clamp(22px,5vw,25px);margin:6px 0 10px;text-wrap:balance}
+#setup a,#setup strong{white-space:nowrap}
+#setup p{font-size:15px;line-height:1.7;color:#284b50}
+.drag{display:grid;grid-template-columns:1fr 19% 1fr;align-items:center;justify-items:center;background:linear-gradient(#e4faf4,#f6fbf9);border-radius:14px;margin:18px 0;padding:17px 0;font-size:14px;font-weight:600}
+.drag div{display:grid;justify-items:center;gap:4px}
+.drag>svg{color:var(--green);max-width:90%}
+#setup .warning,.retry{font-size:14px;color:var(--muted);margin-top:12px}
+.retry{padding-top:14px;border-top:1px solid var(--border)}
 video{display:block;width:100%;max-height:80dvh;aspect-ratio:16/9}
 @media(min-width:1001px){.hero{padding-bottom:clamp(145px,12vw,205px)}}
 @media(max-width:1130px){.actions{gap:14px}.actions .cta{padding:12px 18px}.spec{font-size:13px}}

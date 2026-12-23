@@ -1,6 +1,94 @@
 import Foundation
+import Combine
 
 extension ReplayTest {
+    static func idleSamples() throws {
+        let base = Date(timeIntervalSince1970:1_800_000_000)
+        func row(_ id:String,bytes:Int = 100,rule:String = "final",app:String = "",start:Int = -1) -> JSON {
+            ["id":id,"download":bytes,"upload":100,"chains":["A"],"rule":rule,
+             "start":base.addingTimeInterval(Double(start)).ISO8601Format(),
+             "metadata":["host":"app.example.org","processPath":app,"destinationPort":"443"]]
+        }
+        let dash = Dashboard()
+        let initial = [row("a"),row("b")]
+        var table = 0, readings = 0
+        let full = dash.objectWillChange.sink { table += 1 }
+        let sample = dash.feed.$traffic.dropFirst().sink { _ in readings += 1 }
+        defer { full.cancel(); sample.cancel() }
+        func tick(_ n:Int,_ values:[JSON],_ total:Double = 200) throws {
+            dash.receive(try frame(base.addingTimeInterval(Double(n)),values,total))
+        }
+        try tick(0,initial)
+        try tick(1,initial)
+        dash.traffic.identify(["a":AppMatch(name:"Safari",start:dash.traffic.current[0].started)])
+        dash.open(.flows)
+        dash.search = "Safari"
+        precondition(dash.rows.count == 1 && dash.applications.count == 2)
+        let prior = table, baseline = readings
+        try tick(2,initial)
+        try tick(3,initial)
+        try tick(3,initial)
+        precondition(table == prior && readings == baseline+2)
+        precondition(dash.timeline.count == 3 && dash.displayedSample?.time == base.addingTimeInterval(3))
+        precondition(dash.rows[0].matchedApp == "Safari" && dash.rows[0].rate == .zero)
+        let changed = [row("a",rule:"domain=app.example.org"),row("b",app:"Safari")]
+        try tick(4,changed)
+        precondition(table > prior && dash.rows.count == 2 && dash.applications.count == 1)
+        precondition(dash.traffic.current[0].rule == "domain=app.example.org")
+        try tick(5,changed)
+        try tick(6,[row("a",bytes:110),row("b")],210)
+        precondition(dash.rows.first?.rate?.down == 10 && dash.contributors.first?.id == "a")
+        let quiet = [row("a",bytes:110)]
+        try tick(7,quiet,210)
+        precondition(dash.traffic.recent.first?.id == "b" && dash.rows[0].rate == .zero)
+        try tick(8,quiet,210)
+        try tick(9,quiet,215) // short-lived traffic can affect only the totals
+        precondition(dash.traffic.rate?.down == 5 && dash.contributors.isEmpty)
+        try tick(10,quiet,215)
+        dash.traffic.interrupt()
+        try tick(11,quiet,215)
+        precondition(dash.traffic.rate == nil)
+        try tick(12,quiet,215)
+        try tick(16,quiet,215)
+        precondition(dash.traffic.rate == nil)
+        try tick(17,quiet,215)
+        dash.open(.overview)
+        dash.pin(base.addingTimeInterval(17))
+        let viewed = dash.pinned
+        for n in 18...907 { try tick(n,quiet,215) }
+        precondition(dash.traffic.recent.count == 1 && dash.pinned == viewed && viewed != nil)
+        try tick(908,quiet,215)
+        precondition(dash.traffic.recent.isEmpty && dash.pinned == viewed)
+        for n in 909...918 { try tick(n,quiet,215) }
+        precondition(dash.replay == nil && dash.traffic.samples.count <= 901 && dash.traffic.rate == .zero)
+        try tick(919,[row("a",bytes:110,start:100)],215)
+        precondition(dash.traffic.current.first?.matchedApp == nil && dash.traffic.current.first?.rate == nil)
+        try tick(920,[])
+        try tick(921,[])
+        let before = table
+        try tick(922,[])
+        precondition(table == before && dash.traffic.latest?.time == base.addingTimeInterval(922))
+        try tick(923,initial)
+        try tick(924,initial)
+        let target = dash.traffic.current[0]
+        dash.inspecting = target
+        let detail = table
+        try tick(925,initial)
+        precondition(table > detail && dash.inspecting == target)
+        dash.inspecting = nil
+        let group = Group(tag:"Group",type:"select",members:["A","B"],url:nil,probes:nil,interval:nil)
+        dash.change = RouteChange(target:target,group:group,previous:"A",selected:"B",since:base.addingTimeInterval(925))
+        let pending = table
+        for n in 926...955 { try tick(n,initial) }
+        precondition(table == pending && dash.change?.timedOut(at:dash.traffic.last) == false)
+        try tick(956,initial)
+        precondition(table > pending && dash.change?.timedOut(at:dash.traffic.last) == true)
+        let expired = table
+        try tick(957,initial)
+        precondition(table == expired)
+        print("idle clock, unchanged lists, counter and metadata changes, attribution, interruption, replay and expiry OK")
+    }
+
     static func lookup() throws {
         func row(_ id:String,port:Any,kind:String = "tun",process:String = "") -> JSON {
             let metadata:JSON = ["sourceIP":"127.0.0.1","sourcePort":port,"network":"tcp",

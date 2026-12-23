@@ -1,6 +1,7 @@
 """Test local SOCKS5 UDP routing with a real encrypted relay, without TUN."""
+from contextlib import contextmanager
 from pathlib import Path
-import secrets, socket, socketserver, struct, tempfile, threading
+import errno, secrets, socket, socketserver, struct, tempfile, threading
 from forward import converted, connections, free_port, host, launch, method, password, read, ready, tmp, token
 from forward import Server, Origin, connect, echo, bulk
 
@@ -8,6 +9,28 @@ class Echo(socketserver.BaseRequestHandler):
     def handle(self):
         data, transport = self.request
         transport.sendto(data[::-1],self.client_address)
+
+@contextmanager
+def paired_origin():
+    # Both transports must match the same destination port rule. A port
+    # assigned by the UDP allocator can already belong to another TCP peer.
+    for attempt in range(16):
+        with Server((host,0),Origin) as tcp:
+            try:
+                udp = socketserver.UDPServer(tcp.server_address,Echo)
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE or attempt == 15:
+                    raise
+                continue
+            with udp:
+                for server in (tcp,udp):
+                    threading.Thread(target=server.serve_forever,daemon=True).start()
+                try:
+                    yield udp
+                finally:
+                    tcp.shutdown()
+                    udp.shutdown()
+            return
 
 def check(proxy,destination,api,relay,encrypted):
     with socket.create_connection((host,proxy),timeout=4) as tcp, \
@@ -35,9 +58,7 @@ def check(proxy,destination,api,relay,encrypted):
 def run():
     tmp.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=tmp,prefix='datagrams-') as directory, \
-         socketserver.UDPServer((host,0),Echo) as plain, socketserver.UDPServer((host,0),Echo) as secure:
-        for server in (plain,secure):
-            threading.Thread(target=server.serve_forever,daemon=True).start()
+         paired_origin() as plain, paired_origin() as secure:
         folder=Path(directory)
         ports=set()
         while len(ports)<4: ports.add(free_port())
@@ -52,17 +73,12 @@ def run():
                 ready(proc,start,lambda:connections(api))
                 for server in (plain,secure):
                     check(port,server.server_address[1],api,relay,server is secure)
-                    with Server(server.server_address,Origin) as origin:
-                        threading.Thread(target=origin.serve_forever,daemon=True).start()
-                        with connect(port,server.server_address[1]) as sock:
-                            echo(sock)
-                            rows = [r for r in connections(api) if r['metadata']['network']=='tcp'
-                                    and int(r['metadata']['sourcePort'])==sock.getsockname()[1]]
-                            assert len(rows) == 1 and ('via-ss' in rows[0]['chains']) == (server is secure)
-                            bulk(sock)
-                        origin.shutdown()
-        plain.shutdown()
-        secure.shutdown()
+                    with connect(port,server.server_address[1]) as sock:
+                        echo(sock)
+                        rows = [r for r in connections(api) if r['metadata']['network']=='tcp'
+                                and int(r['metadata']['sourcePort'])==sock.getsockname()[1]]
+                        assert len(rows) == 1 and ('via-ss' in rows[0]['chains']) == (server is secure)
+                        bulk(sock)
         print('Converted Clash profile: direct + Shadowsocks, UDP x 8 and TCP 16 MiB x 2 OK')
 
 if __name__=='__main__': run()

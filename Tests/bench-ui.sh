@@ -8,6 +8,7 @@ flags=()
 fixture=()
 options=()
 live=0
+source=Tests/MonitorBench.swift
 for flag in "$@"; do
     case "$flag" in
         --baseline)
@@ -16,7 +17,7 @@ for flag in "$@"; do
             git archive v1.7.1 Sources Helper | tar -x -C "$root"
             flags+=(-D LEGACY_TABLE)
             ;;
-        --baseline-1.9.1|--baseline-1.10.0|--baseline-1.13.0)
+        --baseline-1.9.1|--baseline-1.10.0|--baseline-1.13.0|--baseline-1.15.0)
             version="${flag#--baseline-}"
             root="$tmp/reference-$version"
             mkdir -p "$root"
@@ -26,8 +27,9 @@ for flag in "$@"; do
         --lookup) options+=(--lookup); fixture+=(--lookup) ;;
         --varied) fixture+=(--varied) ;;
         --live) flags+=(-D RENDER); live=1 ;;
+        --idle) source=Tests/IdleBench.swift; live=2 ;;
         --render) flags+=(-D RENDER) ;;
-        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0 | --baseline-1.13.0] [--core] [--lookup] [--varied] [--render | --live]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0 | --baseline-1.13.0 | --baseline-1.15.0] [--core] [--lookup] [--varied] [--render | --live | --idle]" >&2; exit 2 ;;
     esac
 done
 files=()
@@ -35,9 +37,15 @@ for f in "$root"/Sources/*.swift; do
     [[ "$f" == */App.swift || "$f" == */Migration.swift ]] || files+=("$f")
 done
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -O -whole-module-optimization \
-  ${flags[@]+"${flags[@]}"} "$root/Helper/Gate.swift" "${files[@]}" Tests/MonitorBench.swift -o "$tmp/monitor"
+  ${flags[@]+"${flags[@]}"} "$root/Helper/Gate.swift" "${files[@]}" "$source" -o "$tmp/monitor"
 fixtures="$(mktemp -d "$tmp/frames.XXXXXXXX")"
 trap 'rm -rf "$fixtures"' EXIT
+if [[ $live == 2 ]]; then
+    for count in ${ROWS:-0 512}; do
+        ROWS="$count" python3 -B Tests/live_bench.py "$tmp/monitor" "$fixtures" --idle
+    done
+    exit 0
+fi
 if [[ $live == 1 ]]; then
     python3 -B Tests/live_bench.py "$tmp/monitor" "$fixtures"
     exit 0

@@ -76,6 +76,9 @@ struct RouteChange {
     private(set) var evidence: Connection?
     private(set) var different: Connection?
     private(set) var awaitingApp = false
+    func timedOut(at time:Date?) -> Bool {
+        (time?.timeIntervalSince(since) ?? 0) > 30
+    }
     func matches(_ row:Connection) -> Bool {
         row.port == target.port && row.transport == target.transport && row.inbound == target.inbound &&
         row.host.caseInsensitiveCompare(target.host) == .orderedSame
@@ -83,7 +86,7 @@ struct RouteChange {
     mutating func observe(_ rows:[Connection]) {
         guard evidence == nil, target.host != "未知地址", !target.port.isEmpty else { return }
         for row in rows where row.id != target.id && matches(row) {
-            guard let start = row.startDate, start > since, start.timeIntervalSince(since) <= 30,
+            guard let start = row.startDate, start > since, !timedOut(at:start),
                   !row.route.isEmpty else { continue }
             if !target.app.isEmpty {
                 if row.app.isEmpty { awaitingApp = true; continue }
@@ -111,7 +114,7 @@ struct RouteChange {
             if updated != row { inspecting = updated }
         }
         if var ticket = change, ticket.evidence == nil, let now = traffic.last, now >= ticket.since,
-           now.timeIntervalSince(ticket.since) <= 30 {
+           !ticket.timedOut(at:now) {
             ticket.observe(traffic.current)
             if ticket.evidence != nil || ticket.different?.id != change?.different?.id ||
                 ticket.awaitingApp != change?.awaitingApp { change = ticket }

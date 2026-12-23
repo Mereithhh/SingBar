@@ -59,7 +59,9 @@ Select a Safari connection and choose **查看相关连接 → 只看此应用**
 
 Select an exit on the overview to filter connections, or scrub back up to 15 minutes. After changing a group, open a new connection from the same app to the same destination within 30 seconds. Existing connections may keep their previous exit. When the original app is known, verification requires a matching app name. Otherwise SingBar only confirms the destination's route. You can undo the change.
 
-The chart uses network interface counters when disconnected and core traffic when connected. Very short flows may fall between samples. The app pauses sampling when the window is minimized or occluded, and discards the in-memory timeline when the window closes.
+The chart uses network interface counters when disconnected and core traffic when connected. While connected and idle, the live chart still records zero rates about once a second. Unchanged lists can skip the refresh. [See the measurements](docs/measurements.md).
+
+Very short flows may fall between samples. The app pauses sampling when the window is minimized or occluded, and discards the in-memory timeline when the window closes.
 
 ## Import boundaries
 
