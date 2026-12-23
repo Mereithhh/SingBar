@@ -2,7 +2,9 @@
 
 **Which app is downloading, which route did it take, and did the switch work?** Follow a spike on your Mac from the live chart to a connection, then verify the next request.
 
-[简体中文](README.md) · [Measurements](docs/measurements.md) · [Issues](https://github.com/Mereithhh/SingBar/issues)
+[简体中文](README.md) · [Latest source release](https://github.com/Mereithhh/SingBar/releases/latest) · [Measurements](docs/measurements.md) · [Discussion](https://github.com/Mereithhh/SingBar/discussions/1) · [Issues](https://github.com/Mereithhh/SingBar/issues)
+
+[![macOS build and loopback tests](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml/badge.svg?branch=main)](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml)
 
 ![Live chart, per-exit totals and active downloads with synthetic data](docs/overview.png)
 

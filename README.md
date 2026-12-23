@@ -2,7 +2,9 @@
 
 **谁在下载，走了哪条线路，切换后真的生效了吗？** 在 Mac 上点开实时曲线，就能顺着一条连接查下去。
 
-[English](README.en.md) · [安装](#安装) · [订阅兼容性](#订阅兼容性) · [实测数据](docs/measurements.md) · [反馈](https://github.com/Mereithhh/SingBar/issues)
+[English](README.en.md) · [安装](#安装) · [下载源码](https://github.com/Mereithhh/SingBar/releases/latest) · [订阅兼容性](#订阅兼容性) · [实测数据](docs/measurements.md) · [参与讨论](https://github.com/Mereithhh/SingBar/discussions/1)
+
+[![macOS 构建及回环测试](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml/badge.svg?branch=main)](https://github.com/Mereithhh/SingBar/actions/workflows/mac.yml)
 
 ![SingBar 实时概览。上下行、出口占比和下载最快的五条连接同时显示。示例数据。](docs/overview.png)
 
@@ -69,7 +71,7 @@ make preview    # 用内置示例渲染界面到 build/tests
 make bench      # 在合成连接上测量解析和汇总耗时
 ```
 
-测试不需要真实订阅、管理员权限或系统路由变更。需要 Python 3 和可用端口 17897、19098。欢迎提交脱敏的最小复现，特别是转换后规则行为发生变化的情况。
+测试不需要真实订阅、管理员权限或系统路由变更。需要 Python 3 和可用端口 17897、19098。欢迎[提交脱敏的最小复现](https://github.com/Mereithhh/SingBar/issues/new/choose)，特别是转换后规则行为发生变化的情况。
 
 ## 许可证
 
