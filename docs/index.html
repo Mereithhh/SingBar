@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SingBar · 看懂 Mac 上的每一次下载</title>
+<meta name="description" content="开源 macOS 菜单栏代理客户端。看实时下载、查分流规则、验证新出口。本地转换订阅，内置 sing-box，Apple 芯片和 Intel 通用。">
+<meta property="og:title" content="SingBar · 谁在下载，走了哪条线？">
+<meta property="og:description" content="原生 Mac 客户端，在实时曲线上找出下载高峰，追踪到应用、规则和出口。开源，直接下载 DMG。">
+<meta property="og:image" content="https://mereithhh.github.io/SingBar/share.png">
+<meta name="theme-color" content="#f6fcfa">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header class="wrap">
+  <a href="./" class="brand"><img src="icon.png" width="46" height="46" alt="">SingBar</a>
+  <nav aria-label="主导航">
+    <a href="#install">安装说明</a>
+    <a class="compat" href="https://github.com/Mereithhh/SingBar#订阅兼容性">订阅兼容性</a>
+    <a href="https://github.com/Mereithhh/SingBar">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main>
+  <section class="hero wrap" aria-labelledby="headline">
+    <div class="copy">
+      <p class="kind">开源 macOS 代理客户端 · 内置 sing-box</p>
+      <h1 id="headline">谁在下载？<br><span>走了哪条线？</span></h1>
+      <p class="intro">点开流量曲线，找到占带宽的应用，看它命中了哪条规则。换个节点，再用新连接验证出口。</p>
+      <div class="actions">
+        <a class="cta" href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 16v4h18v-4"/></svg>
+          下载 Mac 版
+        </a>
+        <a class="watch" id="watch" href="demo.mp4">
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="9"/><path d="M9 7.7v6.6l5-3.3z" stroke-linejoin="round" fill="currentColor"/></svg>
+          看 15 秒演示
+        </a>
+      </div>
+      <p class="spec">macOS 14+ · Apple 芯片与 Intel · 35.2 MB</p>
+      <p class="spec">v1.9.1 尚未通过 Apple 公证 · <a href="#trust">首次打开说明</a></p>
+    </div>
+    <figure>
+      <a id="enlarge" href="overview.png" aria-label="查看大图">
+        <img id="preview" alt="实时概览中的下载曲线和连接排行" src="overview.png" width="2200" height="1412" fetchpriority="high">
+      </a>
+      <figcaption>
+        <div class="switch" role="group" aria-label="浏览应用截图">
+          <a href="overview.png" aria-current="true" data-note="实时概览中的下载曲线和连接排行">实时流量</a>
+          <a href="flows.png" data-note="每条连接的应用、规则和实际出口">连接分流</a>
+          <a href="verified.png" data-note="通过新连接验证切换后的出口">换线验证</a>
+          <a href="settings.png" data-note="管理多个订阅、查看用量和到期时间">订阅管理</a>
+        </div>
+        <span class="legend" aria-live="polite">实时概览中的下载曲线和连接排行 · 示例数据</span>
+      </figcaption>
+    </figure>
+  </section>
+  <section id="install">
+    <div class="wrap">
+      <p class="kind">无需编译 · 自备订阅</p>
+      <h2>从下载到第一次连接</h2>
+      <ol>
+        <li><h3>拖到「应用程序」</h3>
+          <p>打开 <a href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">SingBar-macOS.dmg</a>，拖入应用，推出磁盘映像。升级前请先断开并退出旧版。</p>
+        </li>
+        <li><h3>从「应用程序」打开</h3>
+          <p>本版使用临时签名，尚无 Apple 公证。如果系统无法验证开发者，请先看<a href="#trust">首次打开说明</a>。打开后可先体验离线示例。</p>
+        </li>
+        <li><h3>粘贴自己的订阅</h3>
+          <p>选择连接方式，点「校验并连接」。订阅在 Mac 上转换，地址和凭据以明文保存在当前账户的数据目录。</p>
+        </li>
+      </ol>
+      <details id="trust">
+        <summary>首次打开时，macOS 提示无法验证怎么办？</summary>
+        <p>这个版本没有 Apple Developer ID 签名或公证。如果仅提示无法验证开发者或无法检查恶意软件，请确认下载来源可信，再按照 <a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a>，在「系统设置 → 隐私与安全性」中查看「仍要打开」。遇到已损坏或恶意软件警告，请停止。</p>
+      </details>
+      <details>
+        <summary>已连接，为什么浏览器还没走代理？</summary>
+        <p>默认「仅本机端口」只提供 HTTP 和 SOCKS5 代理，需要在目标应用中设置 <code>127.0.0.1:7897</code>。要让整台 Mac 按规则分流，请先退出其他隧道客户端，再选「整机 TUN」。首次安装服务需要管理员确认，日常连接复用授权。升级、修复和卸载服务时需要再次确认。</p>
+      </details>
+      <details>
+        <summary>能用我已有的订阅吗？</summary>
+        <p>支持公网 HTTPS 直链、节点文本及 Base64、部分 Clash YAML 和 sing-box JSON。可以管理多份订阅，当前订阅自动更新，更新失败保留原配置。远程提供器和部分复杂规则无法直接导入，迁移前请核对<a href="https://github.com/Mereithhh/SingBar#订阅兼容性">兼容范围</a>。</p>
+      </details>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <span>SingBar · GPL-3.0-or-later</span>
+  <a href="https://github.com/Mereithhh/SingBar/releases/latest">版本与校验值</a>
+  <a href="https://github.com/Mereithhh/SingBar/blob/main/SECURITY.md">本机数据</a>
+  <a href="https://github.com/Mereithhh/SingBar/discussions/1">反馈</a>
+  <a lang="en" href="https://github.com/Mereithhh/SingBar/blob/main/README.en.md">English</a>
+</footer>
+<dialog aria-label="SingBar 离线示例">
+  <div class="bar"><span>离线示例 · 模拟流量</span><button type="button" aria-label="关闭演示">关闭 ✕</button></div>
+  <video controls playsinline muted preload="none" src="demo.mp4" aria-label="拖动曲线查看峰值，选择节点，验证新的连接"></video>
+</dialog>
+</body>
+</html>
