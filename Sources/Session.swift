@@ -116,6 +116,29 @@ enum LocalPort {
         addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
         return addr
     }
+    // Let macOS choose two distinct loopback ports. Hold both sockets until
+    // the pair is complete. The core still has to bind and pass its handshake.
+    static func temporaryPair(avoiding fixed:(Int,Int)) throws -> (Int,Int) {
+        var sockets = [Int32]()
+        defer { for fd in sockets { close(fd) } }
+        func next() throws -> Int {
+            let failure = Failure("无法分配临时本机端口，请重试")
+            let fd = socket(AF_INET,SOCK_STREAM,0)
+            guard fd >= 0 else { throw failure }
+            sockets.append(fd)
+            var addr = loopback(0)
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let ok = withUnsafeMutablePointer(to:&addr) { pointer in
+                pointer.withMemoryRebound(to:sockaddr.self,capacity:1) {
+                    Darwin.bind(fd,$0,length) == 0 && getsockname(fd,$0,&length) == 0
+                }
+            }
+            let port = Int(UInt16(bigEndian:addr.sin_port))
+            guard ok, port > 1023, port != fixed.0, port != fixed.1 else { throw failure }
+            return port
+        }
+        return try (next(),next())
+    }
     static func available(_ port: Int) -> Bool {
         guard (1...65535).contains(port) else { return false }
         let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -137,6 +160,7 @@ enum LocalPort {
     let directory: URL
     let id: String
     let settings: Preferences
+    let temporary: Bool
     let api: Controller
     private let process = Process()
     private var bridge: FileHandle?
@@ -151,7 +175,11 @@ enum LocalPort {
     private(set) var stopped = false
     private(set) var ready = false
     private var lease: URL { directory.appendingPathComponent("lease") }
-    init(store: Store, id: String, settings: Preferences, port: Int = 7897, apiPort: Int = 19097) throws {
+    init(store: Store, id: String, settings: Preferences, port: Int = 7897, apiPort: Int = 19097,
+         temporary:Bool = false) throws {
+        try require(!temporary || settings.link == .local,"试连仅支持本机端口")
+        self.temporary = temporary
+        let (port,apiPort) = temporary ? try LocalPort.temporaryPair(avoiding:(port,apiPort)) : (port,apiPort)
         try require(LocalPort.available(port), "端口 \(port) 已占用，请先退出正在使用它的代理")
         try require(LocalPort.available(apiPort), "控制端口 \(apiPort) 已占用")
         self.store = store
@@ -164,6 +192,7 @@ enum LocalPort {
     // Read-only lifecycle for an already running release. The original process
     // retains the lease, and only an explicit disconnect may end that process.
     init(reading directory: URL, store: Store, id:String, settings:Preferences, token:String) {
+        self.temporary = false
         self.directory = directory
         self.store = store
         self.id = id

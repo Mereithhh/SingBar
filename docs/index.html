@@ -37,7 +37,7 @@
     <div class="copy">
       <p class="kind">Mac 原生 SwiftUI 客户端 · 内置 sing-box</p>
       <h1 id="headline">按应用看网速<br><span>按连接查分流</span></h1>
-      <p class="intro">粘贴 Clash 订阅，在 Mac 上预览分流规则。点「传输中」就能看见谁在下载、走了哪个节点。错过了高峰？拖动曲线，回看最近 15 分钟。</p>
+      <p class="intro">不用先退出 Clash Verge。粘贴订阅，用临时端口试连。点「传输中」看谁在下载、走了哪个节点。拖动曲线，回看最近 15 分钟。</p>
       <a class="memory" href="#compare"><strong>约 59 MiB</strong> 实时概览含内核 · 512 条连接 <span aria-hidden="true">↓</span></a>
       <div class="actions">
         <a class="cta" href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">
@@ -135,6 +135,12 @@
           <p>先预览配置，保存并连接后点<a href="connectivity.png">「实测联网」</a>查看实际出口。本机模式下可<a href="local.png">打开临时 Chrome</a>。地址和凭据以明文保存在当前账户的数据目录。</p>
         </li>
       </ol>
+      <details id="trial">
+        <summary>原来的客户端还在下载，怎么先试 SingBar？</summary>
+        <p>端口被占用时，点<a href="trial.png">「临时端口试连」</a>。也可以先保存订阅，在「订阅与设置 → 连接方式」里试连。无需管理员授权，系统代理、DNS 和路由保持原样。</p>
+        <p>点「实测联网」核对出口，或用<a href="local.png">临时 Chrome</a>打开常用网站。其他应用请复制当前显示的地址。旧隧道仍可能影响出口。试连期间两个内核同时运行。</p>
+        <p>试完点「结束试连」关闭临时端口，下次仍用原来的连接方式。通过临时端口的下载会中断。</p>
+      </details>
       <details id="mac-app-store">
         <summary>会有 Mac App Store 版吗？</summary>
         <p>已把商店版列入后续计划，正在评估整机代理如何适配 <a href="https://developer.apple.com/app-store/review/guidelines/#software-requirements">Apple 的沙盒要求</a>。还没有提交审核，也没有确定上架日期。目前从 GitHub 下载 DMG 安装。</p>

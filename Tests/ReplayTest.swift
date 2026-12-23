@@ -26,6 +26,7 @@ import Darwin
         try device()
         try demo(store)
         try await onboarding(store,port:args[3])
+        try await trial(store,port:args[3])
         try await systemProxy(store)
         try await launchOptions(store,port:args[3])
         try await subscription(store,port:args[3])
@@ -332,13 +333,13 @@ import Darwin
         precondition(dash.traffic.samples.isEmpty && dash.replay == nil)
         print("offline demo, stepping, verification, undo and no preference writes OK")
     }
-    static func openEcho(_ port:String) -> Int32 {
+    static func openEcho(_ port:String,proxy:Int = 17897) -> Int32 {
         let fd = socket(AF_INET,SOCK_STREAM,0)
         var timeout = timeval(tv_sec:4,tv_usec:0)
         setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,socklen_t(MemoryLayout.size(ofValue:timeout)))
         var addr=sockaddr_in()
         addr.sin_family=sa_family_t(AF_INET)
-        addr.sin_port=UInt16(17897).bigEndian
+        addr.sin_port=UInt16(proxy).bigEndian
         addr.sin_addr=in_addr(s_addr:inet_addr("127.0.0.1"))
         let ok=withUnsafePointer(to:&addr) { p in p.withMemoryRebound(to:sockaddr.self,capacity:1) {
             Darwin.connect(fd,$0,socklen_t(MemoryLayout<sockaddr_in>.size))

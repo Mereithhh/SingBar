@@ -246,6 +246,18 @@ import AppKit
         let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds)!
         view.cacheDisplay(in:view.bounds,to:rep)
         try rep.representation(using:.png,properties:[:])!.write(to:dst.appendingPathComponent("device.png"))
+        m.offerTrial("端口 7897 已占用。可保留原代理，用临时端口试连。")
+        for name in ["trial","trial-small","trial-menu"] {
+            let menu = name == "trial-menu"
+            let small = name == "trial-small"
+            let host:NSView = menu ? NSHostingView(rootView:Panel(model:m)) : NSHostingView(rootView:MainWindow(model:m,dash:device))
+            host.appearance = NSAppearance(named:small ? .darkAqua : .aqua)
+            host.frame = NSRect(origin:.zero,size:menu ? host.fittingSize : NSSize(width:small ? 944 : 1100,height:small ? 624 : 706))
+            host.layoutSubtreeIfNeeded()
+            let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)!
+            host.cacheDisplay(in:host.bounds,to:bitmap)
+            try bitmap.representation(using:.png,properties:[:])!.write(to:dst.appendingPathComponent(name + ".png"))
+        }
     }
 }
 

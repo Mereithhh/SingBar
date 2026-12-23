@@ -32,7 +32,8 @@ import Combine
     @Published var pendingUpdate:SubscriptionUpdate?
     var pending:Bool { pendingUpdate != nil }
     @Published var notice: String?
-    @Published var error: String?
+    @Published var error: String? { didSet { trialCandidate = nil } }
+    private(set) var trialCandidate:SavedSource?
     @Published var applying = false
     var active: Session?
     @Published var joined = false
@@ -55,7 +56,7 @@ import Combine
     @Published var unavailable = false
     var statusText: String {
         guard online else { return phase.rawValue }
-        return offline ? "网络不可用" : unavailable ? "线路未响应" : link.connectedTitle
+        return offline ? "网络不可用" : unavailable ? "线路未响应" : usingTrial ? "临时代理就绪" : link.connectedTitle
     }
     private var refreshTimer: Timer?
     var checkTimer: Timer?
@@ -83,7 +84,7 @@ import Combine
     }
     var startsInMenuBar:Bool { startup.menuOnly && profile != nil && !sources.isEmpty }
     var canEditStartup:Bool {
-        profile != nil && !sources.isEmpty && !joined && !phase.busy && !syncing && !managingService && !applying && !pending
+        profile != nil && !sources.isEmpty && !joined && !usingTrial && !phase.busy && !syncing && !managingService && !applying && !pending
     }
     @discardableResult func setStartup(_ value:Startup) -> Bool {
         guard canEditStartup, value.connect == nil || (value.connect == link && readyForStartup) else { return false }
@@ -118,8 +119,8 @@ import Combine
             guard tunnelReady && (approved != .system || proxySupported) else {
                 error = "未自动连接，请在「订阅与设置」中检查整机服务"; return
             }
-            guard !conflict else { error = "未自动连接，请先退出 Clash Verge 再手动连接"; return }
         }
+        guard canUseFixedConnection(approved,conflict:conflict) else { return }
         startConnection(id:id)
     }
     var controller: Controller? { active?.api }
@@ -135,7 +136,7 @@ import Combine
     var canToggle: Bool { !managingService && phase != .stopping && (phase != .off || (profile != nil && !applying && !syncing)) }
     var actionTitle: String {
         switch phase {
-        case .on: return link == .local ? "关闭本机代理" : "断开连接"
+        case .on: return usingTrial ? "结束试连" : link == .local ? "关闭本机代理" : "断开连接"
         case .starting, .testing: return "取消"
         case .stopping: return "正在断开"
         case .off:
@@ -152,17 +153,45 @@ import Combine
     }
     var online: Bool { phase == .on }
     var link: Link { phase == .testing ? .tun : active?.settings.link ?? preferences.link }
-    var endpoint:String { "127.0.0.1:\(ports.0)" }
+    var endpoint:String { "127.0.0.1:\(controller?.proxyPort ?? ports.0)" }
+    var usingTrial:Bool { active?.temporary == true }
+    var canTryLocal:Bool { canChangeSource && profile != nil && !sources.isEmpty && active == nil }
+    func offerTrial(_ message:String) {
+        error = message
+        trialCandidate = sources.first
+    }
+    private func canUseFixedConnection(_ mode:Link,conflict:Bool) -> Bool {
+        if mode.usesService && conflict {
+            offerTrial("Clash Verge 正在运行。可先试连，退出 Clash Verge 后再接管流量。")
+            return false
+        }
+        for port in [ports.0,ports.1] where !LocalPort.available(port) {
+            offerTrial("端口 \(port) 已占用。可保留原代理，用临时端口试连。")
+            return false
+        }
+        if mode == .system && SystemProxy.current().map({ !SystemProxy.busy($0) }) != true {
+            offerTrial("系统代理不可接管。可保留原设置，先用本机端口试连。")
+            return false
+        }
+        return true
+    }
+    func tryLocal(_ source:SavedSource) {
+        guard canTryLocal, sources.first == source, store.index?.selected == source else { return }
+        startConnection(id:source.current,transition:.trial)
+    }
     func copyProxy(socks:Bool = false) {
+        guard trialCandidate == nil else { return }
         copyValue((socks ? "socks5://" : "http://") + endpoint)
         notice = socks ? "已复制 SOCKS5 代理地址" : "已复制 HTTP 代理地址"
     }
     var primary: Group? { profile?.sorted.first }
     var subtitle: String {
         if online && offline { return "等待网络恢复" }
+        if trialCandidate != nil { return "可试连，不改系统设置" }
         if phase == .testing { return "12 秒内自动断开" }
         if phase == .starting { return link == .tun ? "正在创建整机隧道" : link == .system ? "正在核对系统代理" : "正在检查本地端口" }
         if phase == .stopping { return "正在关闭内核" }
+        if usingTrial { return endpoint + " · 仅本次有效" }
         if link == .system {
             if online { return "跟随系统设置的应用 · HTTP 和 HTTPS" }
             if needsProxyUpgrade { return "首次使用需升级整机服务" }
@@ -207,6 +236,7 @@ import Combine
     func setLink(_ link: Link) {
         guard phase == .off && !managingService && !(syncing && sources.isEmpty) else { return }
         guard link != preferences.link, clearAutomaticConnection() else { return }
+        if trialCandidate != nil { error = nil }
         preferences.link = link
         persist()
     }
@@ -307,6 +337,7 @@ import Combine
     }
     func testTunnel() {
         guard phase == .off, !applying, !syncing, let id = store.index?.current, let profile else { return }
+        guard canUseFixedConnection(.tun,conflict:conflictsWithTunnel) else { return }
         guard ensureService(retry:afterApproval { $0.testTunnel() }) else { return }
         error = nil
         notice = nil
@@ -337,7 +368,7 @@ import Combine
         }
     }
     var canSwitchToTunnel:Bool {
-        online && link == .local && !joined && !pending && !managingService && !syncing && !applying
+        online && link == .local && !usingTrial && !joined && !pending && !managingService && !syncing && !applying
     }
     func switchToTunnel() {
         guard canSwitchToTunnel, let session = active else { return }
@@ -357,7 +388,7 @@ import Combine
         }
     }
     var canApplyUpdate:Bool {
-        online && pending && !syncing && !applying && !joined && !managingService
+        online && pending && !usingTrial && !syncing && !applying && !joined && !managingService
     }
     func applyUpdate(_ id:String,launch:Launch? = nil) {
         guard canApplyUpdate, let original = active, pendingUpdate?.id == id,
@@ -404,15 +435,8 @@ import Combine
         if phase == .testing { diagnostic?.cancel(); active?.stop(); return }
         if phase == .on || phase == .starting { disconnect(); return }
         guard phase == .off, canToggle, let id = store.index?.current else { return }
-        if link.usesService && conflictsWithTunnel {
-            error = "请先退出 Clash Verge，避免两个客户端同时接管流量"
-            return
-        }
+        guard canUseFixedConnection(link,conflict:link.usesService && conflictsWithTunnel) else { return }
         if link == .system {
-            guard SystemProxy.current().map({ !SystemProxy.busy($0) }) == true else {
-                error = "系统已有代理或自动配置，未改动。请关闭原代理或选择仅本机端口。"
-                return
-            }
             proxySupported = Tunnel.supportsSystemProxy
             if needsProxyUpgrade && Tunnel.installed {
                 manageService(then:afterApproval { m in
@@ -426,7 +450,7 @@ import Combine
         startConnection(id:id)
     }
     private enum Transition {
-        case normal, upgrade, update(String), switchSource(SourceSwitch), recovery(reason:String,restoring:String)
+        case normal, trial, upgrade, update(String), switchSource(SourceSwitch), recovery(reason:String,restoring:String)
     }
     private func startConnection(id:String,transition:Transition = .normal,launch:Launch? = nil) {
         guard phase == .off else { return }
@@ -434,6 +458,9 @@ import Combine
         error = nil
         phase = .starting
         var requested = preferences
+        let temporary:Bool
+        if case .trial = transition { temporary = true; requested.link = .local }
+        else { temporary = false }
         if case .upgrade = transition { requested.link = .tun }
         if case .switchSource(let request) = transition { requested = request.requested }
         func failed(_ problem:Error) {
@@ -465,14 +492,14 @@ import Combine
             case .recovery(let reason,let target):
                 finish()
                 self.error = "\(reason)，\(target)恢复失败（\(message)）"
-            case .normal:
+            case .normal, .trial:
                 finish()
                 self.error = message
             }
         }
         do {
             if case .switchSource(let request) = transition { try request.validate(in:store) }
-            let session = try Session(store:store,id:id,settings:requested,port:ports.0,apiPort:ports.1)
+            let session = try Session(store:store,id:id,settings:requested,port:ports.0,apiPort:ports.1,temporary:temporary)
             active = session
             session.onExit = { [weak self, weak session] in
                 guard let self, let session, self.active === session else { return }
@@ -508,6 +535,8 @@ import Combine
                     phase = .on
                     if case .recovery(let reason,let target) = transition {
                         self.error = "\(reason)，已恢复\(target)"
+                    } else if temporary {
+                        self.notice = "试连中 · 仅指定 \(endpoint) 的应用走此代理，结束后地址失效。"
                     } else if self.profile?.probeReplaced == true {
                         self.notice = "已替换自定义测速地址，自动选线结果可能不同"
                     } else if case .update = transition {
@@ -558,6 +587,7 @@ import Combine
         refreshPending = false; lastCheck = [:]; inspection += 1
         probes?.cancel()
         checking = false
+        if usingTrial { notice = nil }
         active = nil
         phase = .off
         reload()

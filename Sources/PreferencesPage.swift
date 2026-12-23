@@ -1,6 +1,16 @@
 import SwiftUI
 import ServiceManagement
 
+struct LocalTrialButton:View {
+    @ObservedObject var model:Model
+    let source:SavedSource
+    var body:some View {
+        Button("临时端口试连") { model.tryLocal(source) }
+            .disabled(!model.canTryLocal || model.sources.first != source)
+            .fixedSize().help("用空闲端口试连「\(source.name)」，不接管系统代理或整机流量")
+    }
+}
+
 struct PreferencesPage: View {
     @ObservedObject var model: Model
     let updates:()->Void
@@ -28,7 +38,7 @@ struct PreferencesPage: View {
                         case .system:
                             Text("支持系统代理的应用会通过本机端口访问 HTTP 和 HTTPS。已有代理或自动配置时不接管，断开后自动撤下。")
                         case .local:
-                            Text("不改系统设置。可在应用中填写下方地址，或连接后打开临时 Chrome。")
+                            Text(model.usingTrial ? "正在试连。可复制下方地址或打开临时 Chrome，结束后恢复「\(model.preferences.link.rawValue)」选项。" : "不改系统设置。可在应用中填写下方地址，或连接后打开临时 Chrome。")
                         case .tun:
                             Text("通过虚拟网卡接管整机流量。订阅明确指定 MagicDNS 时，连接期间会用对应的内网后缀补全短主机名。")
                         }
@@ -36,10 +46,19 @@ struct PreferencesPage: View {
                     HStack {
                         Text(model.endpoint).font(.system(size:13,design:.monospaced))
                         Button("复制 HTTP 地址") { model.copyProxy() }
+                            .disabled(model.trialCandidate != nil)
                         Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
+                            .disabled(model.trialCandidate != nil)
                         Spacer()
                         Button("整机短测（自动断开）") { model.testTunnel() }
                             .disabled(model.phase != .off || model.profile == nil || model.syncing)
+                    }
+                    if model.canTryLocal, let source = model.sources.first, model.trialCandidate == nil {
+                        Divider()
+                        HStack {
+                            LocalTrialButton(model:model,source:source)
+                            Text("保留原代理，自动选空闲端口。不改系统设置或下次连接方式。").captionLabel()
+                        }
                     }
                 }.padding(18).frame(maxWidth:.infinity,alignment:.leading).panelSurface()
                 VStack(alignment:.leading,spacing:12) {
@@ -109,9 +128,10 @@ extension SMAppService:LoginService {}
 private struct StartupSettings:View {
     @ObservedObject var model:Model
     @StateObject private var login = LoginItem()
-    private var automatic:Bool { model.startup.connect == model.link }
+    private var automatic:Bool { model.startup.connect == model.preferences.link }
     private var connectionHint:String {
         if model.profile == nil { return "先添加订阅。" }
+        if model.usingTrial { return "试连不影响启动设置，结束后可修改。" }
         if model.pending { return "订阅已更新，重连后可设置。" }
         if model.joined { return "当前连接结束后可设置。" }
         if !model.readyForStartup { return "请先安装、更新或修复下方的整机服务。启动时不会请求授权。" }
@@ -155,7 +175,7 @@ private struct StartupSettings:View {
                 model.setStartup(next)
             })) {
                 VStack(alignment:.leading,spacing:4) {
-                    Text("启动时自动连接 · " + model.link.rawValue)
+                    Text("启动时自动连接 · " + model.preferences.link.rawValue)
                     Text(connectionHint).captionLabel().fixedSize(horizontal:false,vertical:true)
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }.disabled(!model.canEditStartup || (!automatic && !model.readyForStartup))

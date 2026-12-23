@@ -51,7 +51,7 @@ struct SourceSwitch {
 
 extension Model {
     var canSwitchSource:Bool {
-        online && !pending && !syncing && !joined && !applying && !managingService &&
+        online && !usingTrial && !pending && !syncing && !joined && !applying && !managingService &&
         active?.id == sources.first?.current && active?.settings.link == preferences.link
     }
     func switchRequest(_ target:SavedSource) -> SourceSwitch? {

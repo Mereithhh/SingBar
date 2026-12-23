@@ -58,6 +58,9 @@ struct Panel: View {
                     Image(systemName: model.error != nil ? "exclamationmark.circle" : "checkmark.circle")
                     Text(message).font(.system(size: 11.5, weight: .medium)).lineLimit(2)
                     Spacer(minLength: 0)
+                    if let source = model.trialCandidate {
+                        LocalTrialButton(model:model,source:source).controlSize(.small)
+                    }
                     Button { model.error = nil; model.notice = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).accessibilityLabel("关闭提示")
                 }
@@ -108,6 +111,7 @@ struct Panel: View {
                 model.copyProxy()
             } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 24) }
             .buttonStyle(.plain).help("复制本机代理地址").accessibilityLabel("复制本机代理地址")
+            .disabled(model.trialCandidate != nil)
             Menu {
                 if model.browser.available(model) {
                     BrowserButton(model)

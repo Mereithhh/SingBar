@@ -72,8 +72,13 @@ struct DevicePanel: View {
             Divider()
             HStack(spacing:14) {
                 VStack(alignment:.leading,spacing:5) {
-                    Text("连接后可查看应用、域名和分流规则").fontWeight(.medium)
-                    Text("当前只统计本机网卡。连接后切换为经过 SingBar 的流量。").captionLabel()
+                    if model.trialCandidate != nil {
+                        Text("先验证订阅，再决定是否切换").fontWeight(.medium)
+                        Text("试连只供指定代理的应用使用。原有隧道仍可能影响出口。").captionLabel()
+                    } else {
+                        Text("连接后可查看应用、域名和分流规则").fontWeight(.medium)
+                        Text("当前只统计本机网卡。连接后切换为经过 SingBar 的流量。").captionLabel()
+                    }
                 }
                 Spacer()
                 Button("查看示例") {
@@ -82,6 +87,8 @@ struct DevicePanel: View {
                 }.buttonStyle(.borderless).disabled(model.phase.busy)
                 if model.profile == nil {
                     Button("添加订阅") { dash.beginSetup() }.buttonStyle(.borderedProminent)
+                } else if model.trialCandidate != nil {
+                    Button("重试原连接") { model.toggle() }.disabled(!model.canToggle)
                 } else if model.phase == .off {
                     Button(model.welcomeAction) { model.toggle() }
                         .buttonStyle(.borderedProminent).disabled(!model.canToggle)

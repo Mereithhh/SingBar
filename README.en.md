@@ -12,7 +12,7 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 - Check one HTTPS request through your live rules. See the actual exit, then test the selected node separately if the request went direct.
 - Rank apps by upload or download speed. Scrub through 15 minutes of samples to see which connections drove a spike.
 - Inspect the matching rule and actual exit. Switch nodes without forcing existing downloads to reconnect. Check the next matching connection or close just one old connection.
-- Try a subscription in an isolated Chrome window before enabling system-wide routing.
+- Keep Clash Verge running. If a port is busy, [try the subscription on temporary ports](docs/trial.png) in a separate Chrome window.
 
 **One download, 511 idle connections?** Select [**传输中**](docs/transferring.png) to see just the transfer. The list refreshes once a second. Hiding the window stops UI sampling and keeps the proxy running.
 
@@ -60,6 +60,10 @@ Older helpers continue to work. For incremental monitoring and dynamic aliases i
 1. Paste a public HTTPS subscription URL or use **粘贴内容** or **选择文件** to import local text. You can try **体验离线示例** without a subscription.
 2. The first import defaults to **仅本机端口** for a local HTTP or SOCKS5 proxy. Point your chosen app at `127.0.0.1:7897`. Choose **系统代理** to route HTTP and HTTPS from Safari and apps using macOS proxy settings. For SSH, UDP and system routing, quit other tunnel clients and choose **整机 TUN**. Installing the helper requires administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
 3. Press ⌘↩ to validate and connect. Select **仅保存** to save without connecting. Closing the window during validation cancels the pending connection. Manage additional subscriptions under **订阅与设置**.
+
+**Keep the old proxy running.** Click [**临时端口试连**](docs/trial.png) in the conflict message or under **订阅与设置 → 连接方式** while disconnected. SingBar uses the saved configuration and two free loopback ports. No administrator prompt is needed. Check the route with **实测联网**, open a temporary Chrome window or copy the displayed HTTP or SOCKS5 address into an app.
+
+Click **结束试连** after your test downloads finish. The ports close and your usual connection and startup settings stay in place. Manual node and routing changes persist. Both cores run during the test. SingBar leaves system proxy, DNS and routing settings alone. An existing tunnel may still affect the exit.
 
 **Verify the route.** Click **实测联网** in the [menu bar](docs/connectivity-menu.png) or [overview](docs/connectivity.png). SingBar sends a HEAD request through the local proxy to `https://www.gstatic.com/generate_204`. Success requires HTTP 204. It reports the exit and rule only when the core can still identify the exact socket. Other destinations or apps can take different routes.
 

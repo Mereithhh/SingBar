@@ -72,6 +72,9 @@ struct MainWindow: View {
                         Image(systemName:(model.error ?? dash.samplingError) == nil ? "checkmark.circle" : "exclamationmark.triangle")
                         Text(note).lineLimit(2)
                         Spacer()
+                        if let source = model.trialCandidate {
+                            LocalTrialButton(model:model,source:source).buttonStyle(.borderedProminent).tint(Palette.green)
+                        }
                         Button { model.error = nil; model.notice = nil; dash.samplingError = nil }
                             label: { Image(systemName:"xmark") }.buttonStyle(.plain).accessibilityLabel("关闭提示")
                     }.font(.system(size:12,weight:.medium)).foregroundStyle((model.error ?? dash.samplingError) == nil ? Palette.green : .orange)
@@ -196,8 +199,10 @@ struct MainWindow: View {
                     }
                     Button("复制 HTTP 地址") { model.copyProxy() }
                     Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
-                    Divider()
-                    Button("改用整机 TUN…") { dash.confirmTunnel = true }.disabled(!model.canSwitchToTunnel)
+                    if !model.usingTrial {
+                        Divider()
+                        Button("改用整机 TUN…") { dash.confirmTunnel = true }.disabled(!model.canSwitchToTunnel)
+                    }
                 } label: {
                     Text(model.endpoint).font(.system(size:11,design:.monospaced))
                 }.frame(height:34).help("复制应用代理地址或切换连接方式")

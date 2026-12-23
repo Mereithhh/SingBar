@@ -95,12 +95,16 @@ private struct TrafficRanking: View {
                                 Button("复制 HTTP 地址") { model.copyProxy() }
                                 Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
                             }.fixedSize()
-                            Button("改用整机 TUN…",action:switchScope).disabled(!model.canSwitchToTunnel)
+                            if !model.usingTrial {
+                                Button("改用整机 TUN…",action:switchScope).disabled(!model.canSwitchToTunnel)
+                            }
                         } else {
                             Button("复制 HTTP 地址") { model.copyProxy() }
                             Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
-                            Button("改用整机 TUN…",action:switchScope)
-                                .buttonStyle(.borderedProminent).disabled(!model.canSwitchToTunnel)
+                            if !model.usingTrial {
+                                Button("改用整机 TUN…",action:switchScope)
+                                    .buttonStyle(.borderedProminent).disabled(!model.canSwitchToTunnel)
+                            }
                         }
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
