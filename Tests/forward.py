@@ -86,8 +86,12 @@ def connections(port):
     finally: client.close()
 
 def read(sock,size):
-    result = sock.recv(size,socket.MSG_WAITALL)
-    if len(result)!=size: raise RuntimeError('short response')
+    # A timeout socket can deliver part of a SOCKS reply before the rest arrives.
+    result = b''
+    while len(result) < size:
+        part = sock.recv(size-len(result))
+        if not part: raise EOFError('connection closed before the full reply')
+        result += part
     return result
 
 def connect(proxy,destination):
@@ -146,11 +150,15 @@ def footprint(proc):
     return float(m[1])*{'K':1/1024,'M':1,'G':1024}[m[2]]
 
 def ready(proc,start,request):
+    # A listening socket can precede a usable route. Count these failed
+    # probes and include their latency. Timed transfers are never retried.
+    early_closes = 0
     while True:
         try:
             request()
-            return round((clock()-start)*1000,2)
-        except OSError:
+            return round((clock()-start)*1000,2), early_closes
+        except (OSError, EOFError) as exc:
+            if isinstance(exc, EOFError): early_closes += 1
             if proc.poll() is not None or clock()-start>6: raise RuntimeError('core did not become ready')
             threading.Event().wait(.002)
 
@@ -208,7 +216,8 @@ def run():
                     with launch(folder,name,variants[name]) as (proc,start):
                         def warm():
                             with connect(port,plain) as sock: echo(sock)
-                        values={'startup_ms':ready(proc,start,warm)}
+                        elapsed, closed = ready(proc,start,warm)
+                        values={'startup_ms':elapsed,'startup_early_closes':closed}
                         mark=cpu(proc)
                         for encrypted in ([True,False] if i%2 else [False,True]):
                             data=exercise(port,secure if encrypted else plain,api,relay,encrypted)
