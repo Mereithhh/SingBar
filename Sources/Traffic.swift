@@ -77,6 +77,13 @@ struct Connection: Identifiable, Equatable {
         }
         return (process as NSString).lastPathComponent
     }
+    // All inputs to FlowSearch and the scope filters, apart from the query.
+    // Transfer counters change every second and don't affect text matches.
+    func sameSearchFields(as other:Connection) -> Bool {
+        host == other.host && destination == other.destination && process == other.process &&
+        matchedApp == other.matchedApp && transport == other.transport && inbound == other.inbound &&
+        ruleKey == other.ruleKey && payload == other.payload && route == other.route && direct == other.direct
+    }
     init?(_ item: ConnectionSnapshot.Row, directTags:Set<String>?) {
         guard let uid = item.id, !uid.isEmpty, let meta = item.metadata else { return nil }
         id = uid
@@ -173,11 +180,11 @@ struct Frame {
     let rows: [Connection]
     let lookup:AppLookup?
     init(bytes:Data,at time:Date = Date(),directTags:Set<String>? = nil,lookupPort:Int? = nil) throws {
-        if lookupPort == nil, let live = CoreSnapshot.decode(bytes,directTags:directTags) {
+        if let live = CoreSnapshot.decode(bytes,directTags:directTags,lookupPort:lookupPort) {
             self.time = time
             rows = live.rows
             totals = live.totals
-            lookup = nil
+            lookup = live.lookup
             return
         }
         let decoder = JSONDecoder()
@@ -246,21 +253,30 @@ struct Traffic {
         return Array(buckets.prefix(3)) + [Bucket(name: "其他出口", exits:Set(tail.map(\.name)), count: tail.reduce(0) { $0+$1.count },
                                                      bytes: tail.reduce(0) { $0+$1.bytes })]
     }
-    mutating func append(_ frame: Frame) {
+    @discardableResult mutating func append(_ frame: Frame) -> [Int]? {
         let delta = frame.time.timeIntervalSince(last ?? frame.time)
-        if let last, frame.time <= last { return }
+        if let last, frame.time <= last { return nil }
         if last == nil && recognized.isEmpty && recent.isEmpty {
             current = frame.rows
             totals = frame.totals
             last = frame.time
             continuous = true
-            return
+            return nil
         }
-        // One ID lookup per old row handles both replay and recently closed connections.
-        var indices = [String:Int](minimumCapacity:frame.rows.count)
-        for i in frame.rows.indices { indices[frame.rows[i].id] = i }
-        var previous = [Int](repeating:-1,count:frame.rows.count)
-        if last != nil && delta < 3.5 {
+        // A stable set of sockets often arrives in exactly the same order.
+        // Verify every ID before omitting the index. Still process every row.
+        let aligned = recent.isEmpty && recognized.isEmpty && last != nil && delta < 3.5 &&
+            current.count == frame.rows.count && current.indices.allSatisfy { current[$0].id == frame.rows[$0].id }
+        var indices = [String:Int]()
+        var previous:[Int]
+        if aligned {
+            previous = Array(current.indices)
+        } else {
+            indices.reserveCapacity(frame.rows.count)
+            for i in frame.rows.indices { indices[frame.rows[i].id] = i }
+            previous = [Int](repeating:-1,count:frame.rows.count)
+        }
+        if !aligned && last != nil && delta < 3.5 {
             var ended = [Connection]()
             for i in current.indices {
                 if let j = indices[current[i].id] {
@@ -298,6 +314,7 @@ struct Traffic {
         totals = frame.totals
         last = frame.time
         current = rows
+        return previous
     }
     mutating func identify(_ matches:[String:AppMatch]) {
         guard !matches.isEmpty else { return }

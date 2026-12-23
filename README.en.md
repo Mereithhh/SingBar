@@ -43,7 +43,9 @@ Selecting another subscription resets window and connection preferences for star
 
 ## Follow a request
 
-![Four Safari connections, their combined rate and routing details using demo data](docs/related.png)
+![Live rates grouped by application, four Safari connections and three exits using demo data](docs/apps.png)
+
+Choose **实时概览 → 按应用** to rank apps by live download or upload rate. Click an app to [inspect its connections](docs/related.png). This view groups identical app names, lists unidentified traffic separately, and excludes missing rates from sums. New unidentified connections can trigger a local lookup at most once every five seconds while this view is open. Very short transfers may only appear in the overall chart. Replay is per connection.
 
 Open **连接与分流** to see live upload and download rates, sorted by download speed. A dash means there is no valid interval yet. `0 B/s` means the connection was idle. Select **累计** for totals. Direct routes are identified by type even if their names are customized.
 

@@ -4,7 +4,7 @@ import SwiftUI
 // Same fixture for both releases. No real profile, proxy or production traffic.
 // Repeating three changing frames exercises reordering and counter resets.
 @main @MainActor struct MonitorBench {
-    static func make(_ count:Int, epoch:Int,core:Bool = false) throws -> Data {
+    static func make(_ count:Int, epoch:Int,core:Bool = false,lookup:Bool = false,varied:Bool = false) throws -> Data {
         var rows = [JSON]()
         for n in 0..<count {
             let i = (n * 73 + epoch) % count
@@ -12,13 +12,15 @@ import SwiftUI
                              "processPath":i%4 == 0 ? "/Applications/Test.app/Contents/MacOS/test" : "",
                              "network":"tcp","sourceIP":"192.0.2.3","sourcePort":String(i+1024),"type":"tun"]
             if core { meta["dnsMode"] = "normal"; meta["type"] = "mixed/mixed-in" }
+            if core && lookup { meta["sourceIP"] = "127.0.0.1" }
             var row:JSON = ["metadata":meta,"id":String(format:"f16ce110-77da-401c-bbe1-%012d",i),
                             "chains":i%3 == 0 ? ["DIRECT"] : ["Exit \(i%7)","Group \(i%2)"],
                             "rule":"domain_suffix=example.org","start":"2026-12-23T03:00:00.331+08:00",
                             "download":1000*i+epoch*(i%57),"upload":20*i+epoch*(i%37)]
             if core {
                 row["rulePayload"] = ""
-                row["rule"] = "domain_suffix=example.org => route(开发工具)"
+                let suffix = varied ? "h\(i).example.org" : "example.org"
+                row["rule"] = "domain_suffix=\(suffix) => route(开发工具)"
             }
             rows.append(row)
         }
@@ -33,8 +35,13 @@ import SwiftUI
         return try JSONSerialization.data(withJSONObject:frame,options:.sortedKeys)
     }
     static func measure(_ repetitions:Int, _ task:(Int)throws->Int) rethrows -> String {
+        try measure(repetitions,setup:{ _ in },task)
+    }
+    static func measure(_ repetitions:Int, setup:(Int)throws->Void,
+                        _ task:(Int)throws->Int) rethrows -> String {
         var list = [Double](), check = 0
         for i in 0..<(repetitions+3) {
+            try setup(i)
             let t = DispatchTime.now().uptimeNanoseconds
             check &+= try autoreleasepool { try task(i) }
             let us = Double(DispatchTime.now().uptimeNanoseconds-t)/1000
@@ -70,7 +77,9 @@ import SwiftUI
             let files = (1...3).map { dir.appendingPathComponent("\(count)-\($0).data") }
             if prepare {
                 for (i,file) in files.enumerated() {
-                    try make(count,epoch:i+1,core:CommandLine.arguments.contains("--core")).write(to:file)
+                    try make(count,epoch:i+1,core:CommandLine.arguments.contains("--core"),
+                             lookup:CommandLine.arguments.contains("--lookup"),
+                             varied:CommandLine.arguments.contains("--varied")).write(to:file)
                 }
                 continue
             }
@@ -106,6 +115,16 @@ import SwiftUI
                 return try Frame(bytes:sources[tick%3],at:time)
             }
             let parse = try measure(iterations) { _ in try next().rows.count }
+#if !LEGACY_TABLE
+            if CommandLine.arguments.contains("--lookup") {
+                let lookup = try measure(iterations) { i in
+                    let frame = try Frame(bytes:sources[i%3],lookupPort:17897)
+                    precondition(frame.lookup?.targets.count == count)
+                    return frame.rows.count
+                }
+                print("n=\(count) lookup_parse=\(lookup)")
+            }
+#endif
             let overview = try measure(iterations) { i in
                 let f = try Frame(bytes:sources[i%3],at:Date(timeIntervalSince1970:1800010000+Double(i)))
                 dash.receive(f)
@@ -123,6 +142,18 @@ import SwiftUI
                 precondition(rows.count > count/4)
                 return rows.count + (rows.first?.id.count ?? 0)
             }
+#if !LEGACY_TABLE
+            if CommandLine.arguments.contains("--lookup") {
+                var frame:Frame?
+                let filtered = try measure(iterations,setup:{ i in
+                    frame = try Frame(bytes:sources[i%3],at:Date(timeIntervalSince1970:1800100000+Double(i)))
+                }) { _ in
+                    dash.receive(frame!)
+                    return dash.rows.count
+                }
+                print("n=\(count) filtered_merge=\(filtered)")
+            }
+#endif
             let matches = dash.rows.map(\.id)
             let selection = measure(iterations) { n in
                 dash.selected = matches[(n*359)%matches.count]

@@ -6,6 +6,7 @@ mkdir -p "$tmp"
 root="$PWD"
 flags=()
 fixture=()
+options=()
 live=0
 for flag in "$@"; do
     case "$flag" in
@@ -15,16 +16,18 @@ for flag in "$@"; do
             git archive v1.7.1 Sources Helper | tar -x -C "$root"
             flags+=(-D LEGACY_TABLE)
             ;;
-        --baseline-1.9.1|--baseline-1.10.0)
+        --baseline-1.9.1|--baseline-1.10.0|--baseline-1.13.0)
             version="${flag#--baseline-}"
             root="$tmp/reference-$version"
             mkdir -p "$root"
             git archive "v$version" Sources Helper | tar -x -C "$root"
             ;;
         --core) fixture+=(--core) ;;
+        --lookup) options+=(--lookup); fixture+=(--lookup) ;;
+        --varied) fixture+=(--varied) ;;
         --live) flags+=(-D RENDER); live=1 ;;
         --render) flags+=(-D RENDER) ;;
-        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0] [--core] [--render | --live]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--baseline | --baseline-1.9.1 | --baseline-1.10.0 | --baseline-1.13.0] [--core] [--lookup] [--varied] [--render | --live]" >&2; exit 2 ;;
     esac
 done
 files=()
@@ -40,4 +43,4 @@ if [[ $live == 1 ]]; then
     exit 0
 fi
 "$tmp/monitor" "$fixtures" --prepare ${fixture[@]+"${fixture[@]}"}
-/usr/bin/time -l "$tmp/monitor" "$fixtures"
+/usr/bin/time -l "$tmp/monitor" "$fixtures" ${options[@]+"${options[@]}"}

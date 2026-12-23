@@ -31,7 +31,7 @@ struct SocketKey: Hashable {
         } else { return nil }
     }
 
-    init?(socket:socket_info) {
+    init?(socket:socket_info,ports:Set<UInt16>) {
         let proto: String
         let info: in_sockinfo
         if socket.soi_kind == SOCKINFO_TCP, socket.soi_proto.pri_tcp.tcpsi_state == TSI_S_ESTABLISHED {
@@ -39,6 +39,8 @@ struct SocketKey: Hashable {
         } else if socket.soi_kind == SOCKINFO_IN, socket.soi_protocol == IPPROTO_UDP {
             proto = "UDP"; info = socket.soi_proto.pri_in
         } else { return nil }
+        let port = UInt16(bigEndian:UInt16(truncatingIfNeeded:info.insi_lport))
+        guard ports.contains(port) else { return nil }
         let v4 = info.insi_vflag & UInt8(INI_IPV4) != 0
         guard v4 || info.insi_vflag & UInt8(INI_IPV6) != 0 else { return nil }
         func address<T>(_ value:T) -> String {
@@ -51,7 +53,7 @@ struct SocketKey: Hashable {
         }
         self.init(network:proto,
             source:v4 ? address(info.insi_laddr.ina_46.i46a_addr4) : address(info.insi_laddr.ina_6),
-            sourcePort:UInt16(bigEndian:UInt16(truncatingIfNeeded:info.insi_lport)),
+            sourcePort:port,
             target:v4 ? address(info.insi_faddr.ina_46.i46a_addr4) : address(info.insi_faddr.ina_6),
             targetPort:UInt16(bigEndian:UInt16(truncatingIfNeeded:info.insi_fport)))
     }
@@ -82,6 +84,7 @@ struct AppLookup {
     // the requested tuples. A socket shared by multiple processes is ambiguous.
     static func resolve(_ requested:Set<SocketKey>) -> [SocketKey:String] {
         guard !requested.isEmpty else { return [:] }
+        let ports = Set(requested.map(\.sourcePort))
         let uid = getuid()
         let capacity = proc_listpids(UInt32(PROC_UID_ONLY),uid,nil,0)
         guard capacity > 0 && capacity < 4_194_304 else { return [:] }
@@ -104,7 +107,7 @@ struct AppLookup {
             guard used > 0 else { continue }
             for fd in handles.prefix(Int(used)/MemoryLayout<proc_fdinfo>.stride) where fd.proc_fdtype == PROX_FDTYPE_SOCKET {
                 guard proc_pidfdinfo(pid,fd.proc_fd,PROC_PIDFDSOCKETINFO,&socket,size) == size,
-                      let key = SocketKey(socket:socket.psi), requested.contains(key) else { continue }
+                      let key = SocketKey(socket:socket.psi,ports:ports), requested.contains(key) else { continue }
                 candidates[key] = (candidates[key] ?? pid) == pid ? pid : 0
             }
         }

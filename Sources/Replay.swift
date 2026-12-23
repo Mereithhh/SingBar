@@ -105,12 +105,6 @@ struct RouteChange {
         if let replay, replay.time < cutoff { self.replay = nil }
         if let change, change.since < cutoff { self.change = nil }
     }
-    func receive(_ frame:Frame) {
-        if let last = traffic.last, frame.time <= last { return }
-        traffic.append(frame)
-        expireHistory(at:frame.time)
-        refreshInspection()
-    }
     func refreshInspection() {
         if let row = inspecting {
             let updated = traffic.current.first { $0.id == row.id && $0.started == row.started }

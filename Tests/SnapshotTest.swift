@@ -26,7 +26,15 @@ extension ReplayTest {
             .replacingOccurrences(of:"Test.app",with:"Other.app")
             .replacingOccurrences(of:"domain_suffix",with:"domain_keyword")
         let tags:Set<String> = ["直连"]
+        let tun = row.replacingOccurrences(of:"mixed/mixed-in",with:"tun/tun-in")
+        let other = row.replacingOccurrences(of:"alpha",with:"beta")
         for body in ["",row,changed,row + "," + changed,changed + "," + row,
+                     row + "," + row.replacingOccurrences(of:"=\\u003e",with:"=\\u003e\\u003e"),
+                     row + "," + row.replacingOccurrences(of:"domain_suffix=example.org",with:"domain_suffix=example.com"),
+                     row + "," + other,tun,tun + "," + other,
+                     tun.replacingOccurrences(of:"1234",with:"65536"),
+                     row.replacingOccurrences(of:"1234",with:"invalid"),
+                     row.replacingOccurrences(of:"127.0.0.1",with:"127.0.0.2"),
                      row.replacingOccurrences(of:"108",with:"0"),
                      row.replacingOccurrences(of:"alpha",with:"")] {
             let data = Data(sample(body).utf8)
@@ -36,6 +44,13 @@ extension ReplayTest {
             precondition(actual?.rows == live?.rows)
             let identified = try? Frame(bytes:data,directTags:tags,lookupPort:17897)
             precondition(identified?.lookup != nil && identified?.rows == live?.rows)
+            let decoder = JSONDecoder()
+            decoder.userInfo[ConnectionSnapshot.tagsKey] = tags
+            decoder.userInfo[ConnectionSnapshot.lookupKey] = 17897
+            let reference = try! decoder.decode(ConnectionSnapshot.self,from:data).lookup!.targets
+            let compact = CoreSnapshot.decode(data,directTags:tags,lookupPort:17897)!.lookup!.targets
+            precondition(reference.mapValues(\.id) == compact.mapValues(\.id))
+            precondition(reference.mapValues(\.start) == compact.mapValues(\.start))
         }
         let source = sample(row)
         for (key,value) in [

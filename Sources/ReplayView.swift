@@ -45,13 +45,22 @@ private struct TrafficRanking: View {
     let switchScope:() -> Void
     var body:some View {
         let live = dash.replay == nil
+        let byApp = live && wide && dash.rankApplications
         let down = dash.rankingDown
         let total = (down ? dash.displayedSample?.rate.down : dash.displayedSample?.rate.up) ?? 0
         let shown = rows.reduce(0.0) { $0 + (down ? $1.rate.down : $1.rate.up) }
         VStack(spacing:0) {
             HStack {
-                Text(live ? (dash.paused ? "采样已暂停" : "实时连接") : down ? "这一秒谁在下载" : "这一秒谁在上传")
-                    .font(.system(size:14,weight:.semibold))
+                if live && wide {
+                    Picker("排行方式",selection:$dash.rankApplications) {
+                        Text("按连接").tag(false)
+                        Text("按应用").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width:144)
+                    if dash.paused { Text("采样已暂停").captionLabel() }
+                } else {
+                    Text(live ? (dash.paused ? "采样已暂停" : "实时连接") : down ? "这一秒谁在下载" : "这一秒谁在上传")
+                        .font(.system(size:14,weight:.semibold))
+                }
                 Spacer()
                 if live {
                     Picker("排行",selection:Binding(get:{down},set:{ dash.chartMode = $0 ? .down : .up })) {
@@ -84,6 +93,8 @@ private struct TrafficRanking: View {
                             .help(model.pending ? "有新配置待生效，请先重连" : "让整台 Mac 按当前模式分流")
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            } else if byApp && !dash.traffic.current.isEmpty {
+                ApplicationRanking(dash:dash,down:down,total:total)
             } else if rows.isEmpty {
                 VStack(spacing:7) {
                     Text(total > 0 ? "这次采样未捕获对应连接" : live ? (down ? "当前没有下载" : "当前没有上传") : "这一秒没有流量")
@@ -133,13 +144,24 @@ private struct TrafficRanking: View {
             }
             Divider()
             HStack {
-                Text(down ? "下载速率前 5 条" : "上传速率前 5 条")
-                Spacer()
-                if total-shown >= 1 { Text("其余或未捕获 " + Transfer.display(total-shown,speed:true)) }
-                else if shown-total >= 1 { Text("连接与总量采样不同步") }
-                else if let first = rows.first,total > 0 {
-                    let share = (down ? first.rate.down : first.rate.up) / total
-                    Text("首位占 \(Int((share*100).rounded()))%")
+                if byApp {
+                    Text("按应用名合计 · 点一行查看连接")
+                    Spacer()
+                    let measured = dash.applications.reduce(0.0) { $0 + (down ? $1.speed.down : $1.speed.up) }
+                    if total - measured >= 1 {
+                        Text("未捕获 " + Transfer.display(total-measured,speed:true))
+                            .help("短连接或未取得连续采样的流量可能无法计入排行")
+                    } else if measured - total >= 1 { Text("连接与总量采样不同步") }
+                    else { Text(dash.lookupNote ?? "仅统计采样到的活动连接") }
+                } else {
+                    Text(down ? "下载速率前 5 条" : "上传速率前 5 条")
+                    Spacer()
+                    if total-shown >= 1 { Text("其余或未捕获 " + Transfer.display(total-shown,speed:true)) }
+                    else if shown-total >= 1 { Text("连接与总量采样不同步") }
+                    else if let first = rows.first,total > 0 {
+                        let share = (down ? first.rate.down : first.rate.up) / total
+                        Text("首位占 \(Int((share*100).rounded()))%")
+                    }
                 }
             }.captionLabel().padding(.horizontal,14).frame(height:35)
         }.panelSurface()

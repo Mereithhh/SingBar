@@ -42,7 +42,7 @@ struct MainWindow: View {
                         Button { dash.locateApps() } label: {
                             Label(dash.locating ? "识别中…" : "识别应用",systemImage:"app.dashed")
                         }.buttonStyle(.borderless).disabled(dash.paused || dash.locating || dash.traffic.current.isEmpty || dash.filter == .ended)
-                            .help("仅本次查询当前账户的活动连接，不在后台轮询")
+                            .help("补查当前账户的活动连接。显示应用排行时，新连接最多每 5 秒自动补查一次。")
                     }
                     if example == nil && (dash.page == .overview || (dash.page == .flows && model.online)) {
                         Button { dash.paused.toggle() } label: {

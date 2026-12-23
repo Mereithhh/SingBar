@@ -13,6 +13,7 @@ import Darwin
         try snapshots()
         try lookup()
         try flowTable()
+        try applicationRates()
         try manyFlows()
         try device()
         try demo(store)
@@ -305,6 +306,7 @@ import Darwin
             if rate.down > 0 {
                 guard let leader = dash.contributors.first else { fatalError("no live download leader") }
                 precondition(leader.row.id == connection.id && leader.rate.down > 0 && dash.rankingDown)
+                precondition(dash.applications.first?.speed.down == leader.rate.down)
                 if ticks == 0 { dash.open(.flows); dash.sortBy = .down }
                 precondition(dash.rows.first?.id == connection.id && dash.rows.first?.rate?.down == leader.rate.down)
                 if ticks == 1 { dash.open(.overview) }
@@ -315,6 +317,7 @@ import Darwin
                 ticks += 1
             } else if ticks > 0 {
                 precondition(frame.totals.down-original == 5242880 && dash.contributors.isEmpty)
+                precondition(dash.applications.first?.speed == .zero)
                 break
             }
         }
@@ -369,7 +372,7 @@ import Darwin
         let second = openEcho(port); defer { close(second) }
         dash.receive(try await api.frame())
         precondition(dash.change?.evidence?.exit == "B" && dash.contributors.first?.row.exit == "A")
-        echo(first);echo(second)
+        try await groupedTransfer(api,first:first,second:second)
         dash.undoRoute(model:m)
         for await busy in m.$applying.values where !busy { break }
         let state = try await api.proxies()
@@ -382,5 +385,37 @@ import Darwin
         for await phase in m.$phase.values where phase == .off { break }
         dash.bind(nil)
         print("real sing-box: A stayed open, B verified from fresh echo, undo to A, stale switch refused OK")
+    }
+    static func groupedTransfer(_ api:Controller,first:Int32,second:Int32) async throws {
+        let dash = Dashboard()
+        let baseline = try await api.frame(identify:true)
+        let names = await baseline.lookup!.identify(missing:Set(baseline.rows.map(\.id)))
+        precondition(names.count == 2)
+        dash.receive(baseline)
+        dash.traffic.identify(names)
+        let sizes = [(first,8192),(second,4096)]
+        for (fd,size) in sizes {
+            let bytes = [UInt8](repeating:65,count:size)
+            precondition(Darwin.write(fd,bytes,size) == size)
+        }
+        for (fd,size) in sizes {
+            var bytes = [UInt8](repeating:0,count:size)
+            precondition(recv(fd,&bytes,size,MSG_WAITALL) == size && bytes.allSatisfy { $0 == 65 })
+        }
+        let current = try await api.frame()
+        dash.receive(current)
+        let group = dash.applications.first!
+        let elapsed = current.time.timeIntervalSince(baseline.time)
+        precondition(group.id == "replay-test" && group.count == 2 && group.measured == 2)
+        precondition(group.exits == ["A","B"] && dash.applications.count == 1)
+        for row in dash.traffic.current {
+            let expected = row.exit == "A" ? 8192.0 : 4096.0
+            precondition(abs(row.rate!.down * elapsed - expected) < 0.01)
+            precondition(abs(row.rate!.up * elapsed - expected) < 0.01)
+        }
+        precondition(abs(group.speed.down * elapsed - 12288) < 0.01 && abs(group.speed.up * elapsed - 12288) < 0.01)
+        dash.openApplication(group)
+        precondition(dash.rows.count == 2 && dash.rows.subtotal == group.speed)
+        print("two real exits, one app, 12 KiB in both directions and matching drill-down OK")
     }
 }

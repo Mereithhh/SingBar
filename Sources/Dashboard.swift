@@ -37,18 +37,40 @@ struct RouteRule: Identifiable {
     @Published var page = Page.overview { didSet {
         guard oldValue != page else { return }
         replay = nil; inspecting = nil; example = nil
+        if page == .overview && rankApplications { namesDue = true }
         search = ""; selected = nil; filter = .all; scope = nil; origin = nil
         // The two live pages use the same sampler and attribution results.
         // Restarting it discards the current one-second measurement.
         if !(oldValue.live && page.live && api != nil && sampler != nil) { reconcile() }
     } }
     @Published var traffic = Traffic() {
-        didSet { cachedRows = nil; cachedBuckets = nil }
+        didSet { cachedRows = nil; cachedBuckets = nil; cachedApps = nil }
     }
     @Published var displayRates = true
     var showingRates:Bool { page == .flows && filter != .ended && displayRates }
     private var cachedRows: FlowRows?
     private var cachedBuckets: [Bucket]?
+    private var cachedApps:(down:Bool,items:[AppTraffic])?
+    @Published var rankApplications = false {
+        didSet {
+            cachedApps = nil
+            namesDue = rankApplications
+        }
+    }
+    var applications:[AppTraffic] {
+        let down = rankingDown
+        if let cachedApps, cachedApps.down == down { return cachedApps.items }
+        let list = AppTraffic.rank(traffic.current,down:down)
+        cachedApps = (down,list)
+        return list
+    }
+    func openApplication(_ item:AppTraffic) {
+        let down = rankingDown
+        showRelated(item.scope)
+        sortBy = down ? .down : .up
+        descending = true
+        displayRates = true
+    }
     var buckets: [Bucket] {
         if let cachedBuckets { return cachedBuckets }
         let values = traffic.breakdown
@@ -115,6 +137,16 @@ struct RouteRule: Identifiable {
     @Published private(set) var locating = false
     @Published private(set) var lookupNote: String?
     private var checkedApps = false
+    private var namesDue = false
+    private var nextNameCheck = Date.distantPast
+    private var showingApplications:Bool {
+        rankApplications && page == .overview && replay == nil && inspecting == nil
+    }
+    // Coalesce new unlabelled sockets into the next scheduled response.
+    // There is no extra timer, and an unchanged table triggers no scans.
+    private func requestOrigins(at now:Date) -> Bool {
+        !locating && (!checkedApps || manualLookup || (showingApplications && namesDue && now >= nextNameCheck))
+    }
     private var generation = 0
 
     func bind(_ source: Controller?) {
@@ -178,6 +210,7 @@ struct RouteRule: Identifiable {
     }
     func closeWindow() {
         if confirmTunnel { confirmTunnel = false }
+        rankApplications = false
         sessionRevision += 1
         visible = false
         replay = nil; inspecting = nil; change = nil; example = nil
@@ -226,6 +259,7 @@ struct RouteRule: Identifiable {
     func reconcile() {
         generation += 1
         manualLookup = false
+        namesDue = false
         if sampler != nil { traffic.interrupt() }
         sampler?.cancel(); sampler = nil
         ruleRequest?.cancel(); ruleRequest = nil
@@ -270,11 +304,13 @@ struct RouteRule: Identifiable {
         sampler = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    let identify = self.map { !$0.locating && (!$0.checkedApps || $0.manualLookup) } ?? false
+                    let identify = self?.requestOrigins(at:Date()) ?? false
                     let frame = try await api.frame(identify:identify)
                     guard self?.generation == stamp, !Task.isCancelled else { return }
                     self?.receive(frame)
                     if let self, let lookup = frame.lookup, !locating {
+                        namesDue = false
+                        if !traffic.current.isEmpty { nextNameCheck = frame.time.addingTimeInterval(5) }
                         locateApps(in:lookup,manual:manualLookup)
                         manualLookup = false
                     }
@@ -304,11 +340,27 @@ struct RouteRule: Identifiable {
         guard let selected else { return nil }
         return traffic.current.first { $0.id == selected } ?? traffic.recent.first { $0.id == selected }
     }
-    var rows: FlowRows {
-        let query = FlowQuery(filter:page == .overview ? .all : filter,
+    func receive(_ frame:Frame) {
+        if let last = traffic.last, frame.time <= last { return }
+        let prior = page == .flows && filter != .ended && !search.isEmpty ? cachedRows : nil
+        let previous = traffic.append(frame)
+        if showingApplications, !namesDue, frame.lookup == nil, let previous {
+            namesDue = previous.indices.contains { previous[$0] < 0 && frame.rows[$0].process.isEmpty }
+        }
+        if let prior, let previous, !prior.query.search.isEmpty, prior.query == flowQuery {
+            cachedRows = FlowRows(traffic.current,query:prior.query,prior:prior,previous:previous)
+        }
+        expireHistory(at:frame.time)
+        refreshInspection()
+    }
+    private var flowQuery:FlowQuery {
+        FlowQuery(filter:page == .overview ? .all : filter,
                               scope:page == .overview ? nil : scope,
                               search:page == .overview ? "" : search.trimmingCharacters(in:.whitespacesAndNewlines),
                               sort:sortBy, descending:descending, live:showingRates)
+    }
+    var rows: FlowRows {
+        let query = flowQuery
         if let cachedRows, cachedRows.query == query { return cachedRows }
         let result = FlowRows(query.filter == .ended ? traffic.recent : traffic.current,query:query)
         cachedRows = result

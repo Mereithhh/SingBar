@@ -128,6 +128,66 @@ extension ReplayTest {
         print("live rates, unknown vs idle, filters, custom direct tags, selection, cache invalidation and replay identity OK")
     }
 
+    static func applicationRates() throws {
+        let dash = Dashboard()
+        dash.rankApplications = true
+        let epoch = Date(timeIntervalSince1970:1_800_000_000)
+        let path = "/Applications/Safari.app/Contents/MacOS/Safari"
+        func row(_ id:String,_ app:String,_ exit:String,_ n:Int,_ up:Int = 0,host:String = "example.org") -> JSON {
+            ["id":id,"start":epoch.addingTimeInterval(-10).ISO8601Format(),
+             "metadata":["host":host,"network":"tcp","processPath":app,"destinationPort":"443"],
+             "chains":[exit,"Policy"],"rule":"final","download":n,"upload":up]
+        }
+        func receive(_ n:Int,_ rows:[JSON]) throws {
+            dash.receive(try frame(epoch.addingTimeInterval(Double(n)),rows,Double(n)*2000))
+        }
+        let base = [row("a",path,"One",0),row("b","Safari","Two",0),row("c","Other","Two",0),
+                    row("d","","Three",0),row("e","","One",0)]
+        try receive(0,base)
+        precondition(dash.applications.allSatisfy { $0.measured == 0 })
+        let live = [row("a",path,"One",60),row("b","Safari","Two",70),row("c","Other","Two",100,80),
+                    row("d","","Three",20),row("e","","One",4),row("f","Safari","Two",100)]
+        try receive(1,live)
+        let safari = dash.applications[0]
+        precondition(safari.id == "Safari" && safari.speed.down == 130 && safari.measured == 2)
+        precondition(safari.exits == ["One","Two"] && safari.count == 3)
+        dash.chartMode = .up
+        precondition(dash.applications.first?.id == "Other")
+        dash.openApplication(safari)
+        precondition(dash.page == .flows && dash.sortBy == .up && dash.showingRates)
+        precondition(dash.rows.count == safari.count && dash.rows.measured == safari.measured && dash.rows.subtotal == safari.speed)
+        let unnamed = dash.applications.first { $0.id.isEmpty }!
+        dash.openApplication(unnamed)
+        precondition(dash.rows.count == 2 && dash.rows.subtotal.down == 24)
+        dash.traffic.identify(["d":AppMatch(name:"Safari",start:dash.rows.first!.started)])
+        precondition(dash.rows.count == 1 && dash.applications.first { $0.id == "Safari" }!.speed.down == 150)
+        dash.scope = nil
+        dash.search = "safari"
+        precondition(dash.rows.count == 4)
+        try receive(2,live)
+        precondition(dash.rows.measured == 4 && dash.rows.subtotal == .zero)
+        try receive(3,live)
+        precondition(dash.rows.subtotal == .zero && dash.traffic.latest?.leaders.isEmpty == true)
+        // With identical order and counts a process and a route can still change.
+        var changed = live
+        changed[0] = row("a","Terminal","One",60)
+        changed[2] = row("c","Other","Safari proxy",100,80)
+        try receive(4,changed)
+        precondition(Set(dash.rows.map(\.id)) == ["b","c","d","f"])
+        changed[1] = row("b","Safari","One",120,400)
+        try receive(5,changed.reversed())
+        precondition(dash.rows.first?.id == "b" && dash.rows.subtotal == Transfer(down:50,up:400))
+        // A changed query, newly matched host and a closed connection.
+        dash.search = "new.example"
+        changed[1] = row("b","Safari","One",170,410,host:"new.example")
+        try receive(6,Array(changed.dropLast()))
+        precondition(dash.rows.map(\.id) == ["b"] && dash.rows.subtotal.down == 50)
+        precondition(dash.applications.reduce(0) { $0 + $1.count } == 5)
+        dash.closeWindow()
+        precondition(!dash.rankApplications && dash.applications.isEmpty)
+        print("app aggregation, incomplete rates, exits, attribution, drill-down, idle, reorder and filtered refresh OK")
+    }
+
     static func manyFlows() throws {
         let start = Date(timeIntervalSince1970:1_800_000_000)
         let old = start.addingTimeInterval(-60).ISO8601Format()
