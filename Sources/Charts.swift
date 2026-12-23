@@ -73,7 +73,6 @@ private struct Curves: View, Equatable {
 }
 
 struct ThroughputChart: View {
-    @StateObject private var cursor = ChartCursor()
     @ObservedObject var dash: Dashboard
     let scope: String
     private func metric(_ name: String, _ value: Double?, _ color: Color, _ mode: Dashboard.ChartMode) -> some View {
@@ -96,9 +95,6 @@ struct ThroughputChart: View {
     var body: some View {
         let data = dash.timeline
         let stop = dash.chartEnd
-        let hovered = dash.pinned ?? cursor.ratio.flatMap { ratio in
-            data.nearest(stop.addingTimeInterval((ratio-1)*Double(dash.seconds)))
-        }
         let rate = dash.displayedSample?.rate
         let maxValue = data.reduce(0.0) { result,p in
             max(result,dash.chartMode == .up ? 0 : p.rate.down,dash.chartMode == .down ? 0 : p.rate.up)
@@ -115,7 +111,7 @@ struct ThroughputChart: View {
                 HStack(spacing:2) {
                     ForEach([60,300,900],id:\.self) { n in
                         Button {
-                            dash.seconds = n; cursor.ratio = nil
+                            dash.seconds = n
                             if let pin = dash.replay, pin.end.timeIntervalSince(pin.time) > Double(n) {
                                 dash.replay?.end = min(dash.traffic.last ?? pin.end,pin.time.addingTimeInterval(Double(n)/2))
                             }
@@ -131,6 +127,27 @@ struct ThroughputChart: View {
                 metric("下载", rate?.down, Palette.mint, .down)
                 metric("上传", rate?.up, Palette.orange, .up)
             }
+            TimelinePlot(dash:dash,data:data,stop:stop,maxValue:maxValue,limit:limit)
+        }.padding(19).foregroundStyle(.white)
+            .background(LinearGradient(colors:[Palette.ocean,Color(red:0.035,green:0.25,blue:0.27)],
+                                       startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16))
+    }
+}
+
+// Local pointer movement updates the crosshair and readout. The parent owns
+// the range and extrema, which only change with the time window or new data.
+private struct TimelinePlot: View {
+    @ObservedObject var dash:Dashboard
+    @StateObject private var cursor = ChartCursor()
+    let data:ArraySlice<Sample>
+    let stop:Date
+    let maxValue:Double
+    let limit:Double
+    var body:some View {
+        let hovered = dash.pinned ?? cursor.ratio.flatMap { ratio in
+            data.nearest(stop.addingTimeInterval((ratio-1)*Double(dash.seconds)))
+        }
+        VStack(alignment:.leading,spacing:10) {
             Curves(data:data,stop:stop,seconds:dash.seconds,mode:dash.chartMode,limit:limit)
                 .equatable()
                 .overlay {
@@ -188,9 +205,7 @@ struct ThroughputChart: View {
                 Spacer()
                 Text(dash.replay != nil ? TimeText.clock(stop) : dash.paused ? "暂停" : "现在")
             }.font(.system(size:10.5)).foregroundStyle(.white.opacity(0.65))
-        }.padding(19).foregroundStyle(.white)
-            .background(LinearGradient(colors:[Palette.ocean,Color(red:0.035,green:0.25,blue:0.27)],
-                                       startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16))
+        }.onChange(of:dash.seconds) { _,_ in cursor.ratio = nil }
     }
     private func x(_ sample: Sample, _ end: Date) -> Double {
         1 + sample.time.timeIntervalSince(end)/Double(dash.seconds)
@@ -220,7 +235,7 @@ enum TimeText {
 struct Exits: View {
     @ObservedObject var dash: Dashboard
     var body: some View {
-        let parts = dash.traffic.breakdown
+        let parts = dash.buckets
         let total = parts.reduce(0) { $0+$1.bytes }
         VStack(alignment:.leading,spacing:9) {
             HStack {

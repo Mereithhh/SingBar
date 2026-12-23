@@ -12,11 +12,11 @@ SingBar 是独立开发的 macOS 原生菜单栏客户端，使用 [sing-box](ht
 
 ## 安装
 
-首个公开版以源码发布，编译后使用本机临时签名。尚无 Apple Developer ID 签名及公证的安装包。需要 macOS 14 以上、近期 Xcode 命令行工具和 [Homebrew](https://brew.sh/)，已在 Apple 芯片上测试。安装内核请参阅 [Homebrew 公式](https://formulae.brew.sh/formula/sing-box)。
+当前版本以源码发布，编译后使用本机临时签名。尚无 Apple Developer ID 签名及公证的安装包。需要 macOS 14 以上、近期 Xcode 命令行工具和 [Homebrew](https://brew.sh/)，已在 Apple 芯片上测试。安装内核请参阅 [Homebrew 公式](https://formulae.brew.sh/formula/sing-box)。
 
 ```sh
 brew install sing-box
-git clone --depth 1 --branch v1.7.1 https://github.com/Mereithhh/SingBar.git
+git clone --depth 1 --branch v1.8.0 https://github.com/Mereithhh/SingBar.git
 make -C SingBar install
 ```
 
@@ -29,9 +29,10 @@ make -C SingBar install
 
 ## 用一次下载看懂分流
 
-- **正在下载时**，看概览下方自动刷新的实时连接。点开一行可以看到域名、匹配规则、策略组和实际出口。点「识别应用」可以补查当前用户的活跃连接。
+- **正在下载时**，打开「连接与分流」就能看到每条连接的实时上下行，默认按下载速率从高到低排列。点「累计」看总量。短横线表示还算不出速率，`0 B/s` 表示本次采样没有传输。
+- **想知道为什么走这条线路**，点一行看应用、命中规则和实际出口。可直接定位规则，也能筛选直连或代理。直连按配置类型识别，支持自定义名称。点「识别应用」可以补查当前用户的活跃连接。
 - **峰值过去后**，拖动曲线查看那一秒的主要贡献者。点「返回实时」继续看当前速率。采样只保留在内存里，最小化或完全遮挡窗口时暂停，关闭窗口时清空。
-- **需要换线时**，直接在连接详情里换可选策略组的成员，再发起一个新请求。已有长连接可能沿用旧出口。SingBar 会用新连接核对结果，找不到证据时保留等待状态，也可以撤销。
+- **需要换线时**，在详情里更改策略组，用原应用在 30 秒内向相同目标发起新连接。原连接可能沿用旧出口。如果原应用已知，必须匹配同名应用才会确认。原应用未知时只核对目标出口。可以撤销切换。
 
 | [连接与分流](docs/flows.png) | [切换后的新连接验证](docs/verified.png) |
 | --- | --- |
@@ -70,7 +71,7 @@ make -C SingBar install
 ```sh
 make test       # 编译，校验订阅，在回环地址上验证 TCP、UDP、实时下载和回退
 make preview    # 用内置示例渲染界面到 build/tests
-make bench      # 在合成连接上测量解析和汇总耗时
+make bench      # 在合成连接上测量解析、汇总、搜索与选中耗时
 ```
 
 测试不需要真实订阅、管理员权限或系统路由变更。需要 Python 3 和可用端口 17897、19098。欢迎[提交脱敏的最小复现](https://github.com/Mereithhh/SingBar/issues/new/choose)，特别是转换后规则行为发生变化的情况。

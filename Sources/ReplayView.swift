@@ -256,10 +256,11 @@ struct ChangeReceipt: View {
     private var valid:Bool { dash.exampleGroup != nil || model.current[ticket.group.tag] == ticket.selected }
     private var message:String {
         if !valid { return "这组选择已改变" }
-        if let r = ticket.evidence { return "新连接已验证 · " + r.exit }
+        if let r = ticket.evidence { return (ticket.target.app.isEmpty ? "已核对目标出口 · " : "已核对应用和出口 · ") + r.exit }
         if let r = ticket.different { return "新连接走了其他路径 · " + r.exit }
         if !dash.page.live || dash.paused { return "采样暂停 · 尚未验证" }
-        if let t = dash.traffic.last,t.timeIntervalSince(ticket.since) > 30 { return "30 秒内未捕获新连接" }
+        if let t = dash.traffic.last,t.timeIntervalSince(ticket.since) > 30 { return "30 秒内未确认匹配的新连接" }
+        if ticket.awaitingApp { return "同一目标出现新连接，尚未确认应用" }
         return "已选择 · 等待新连接"
     }
     var body:some View {

@@ -12,11 +12,11 @@ SingBar is an independent SwiftUI and AppKit menu bar client for macOS, powered 
 
 ## Build and try it
 
-The first public release ships source. The app is built and signed ad hoc on your Mac. There is no Developer ID signed or notarized download. Requires macOS 14+, recent Xcode Command Line Tools, and [Homebrew](https://brew.sh/). Tested on Apple silicon.
+This release ships source. The app is built and signed ad hoc on your Mac. There is no Developer ID signed or notarized download. Requires macOS 14+, recent Xcode Command Line Tools, and [Homebrew](https://brew.sh/). Tested on Apple silicon.
 
 ```sh
 brew install sing-box
-git clone --depth 1 --branch v1.7.1 https://github.com/Mereithhh/SingBar.git
+git clone --depth 1 --branch v1.8.0 https://github.com/Mereithhh/SingBar.git
 make -C SingBar install
 ```
 
@@ -29,9 +29,11 @@ The build copies your installed [sing-box executable](https://formulae.brew.sh/f
 
 ## Follow a request
 
-![Inspect an active connection and its routing decision](docs/inspector.png)
+![Live rates, an active connection and its routing decision](docs/flows.png)
 
-Live downloads update automatically. Select an exit to filter connections or scrub back up to 15 minutes. Existing connections can keep using an old exit. After changing a group, open a new connection to the same destination to verify the new route. You can undo the change.
+Open **连接与分流** to see live upload and download rates, sorted by download speed. A dash means there is no valid interval yet. `0 B/s` means the connection was idle. Select **累计** for totals. Direct routes are identified by type even if their names are customized.
+
+Select an exit on the overview to filter connections, or scrub back up to 15 minutes. After changing a group, open a new connection from the same app to the same destination within 30 seconds. Existing connections may keep their previous exit. When the original app is known, verification requires a matching app name. Otherwise SingBar only confirms the destination's route. You can undo the change.
 
 The chart uses network interface counters when disconnected and core traffic when connected. Very short flows may fall between samples. The app pauses sampling when the window is minimized or occluded, and discards the in-memory timeline when the window closes.
 

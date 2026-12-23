@@ -35,13 +35,22 @@ struct FlowList: View {
     }
     var body: some View {
         let rows = dash.rows
+        let compact = dash.chosen != nil
+        let live = dash.showingRates
         VStack(alignment:.leading,spacing:0) {
             HStack {
                 Picker("连接分类",selection:$dash.filter) {
                     ForEach(FlowFilter.allCases,id:\.self) { f in Text(f.rawValue).tag(f) }
                 }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:270)
-                Spacer()
-                QueryField(text:$dash.search).frame(maxWidth:290)
+                if dash.filter != .ended {
+                    Picker("流量单位",selection:$dash.displayRates) {
+                        Text("实时").tag(true)
+                        Text("累计").tag(false)
+                    }.labelsHidden().pickerStyle(.segmented).frame(width:106)
+                }
+                Spacer(minLength:0)
+                QueryField(text:$dash.search,prompt:compact ? "搜索" : "域名、应用、规则或出口")
+                    .frame(minWidth:90,maxWidth:260)
             }.padding(14)
             if let bucket = dash.exitFilter {
                 Button {
@@ -56,11 +65,11 @@ struct FlowList: View {
             }
             HStack(spacing:10) {
                 header("目的地",.host).frame(maxWidth:.infinity,alignment:.leading)
-                if dash.chosen == nil { Text("命中规则").frame(maxWidth:.infinity,alignment:.leading) }
-                header("实际出口",.route).frame(width:126,alignment:.leading)
-                header("累计下载",.down).frame(width:78,alignment:.trailing)
-                header("累计上传",.up).frame(width:78,alignment:.trailing)
-                if dash.chosen == nil { header("开始时间",.start).frame(width:64,alignment:.trailing) }
+                if !compact { Text("命中规则").frame(maxWidth:.infinity,alignment:.leading) }
+                header("实际出口",.route).frame(width:compact ? 92 : 126,alignment:.leading)
+                header(live ? "下载速率" : "累计下载",.down).frame(width:86,alignment:.trailing)
+                header(live ? "上传速率" : "累计上传",.up).frame(width:86,alignment:.trailing)
+                if !compact { header("开始时间",.start).frame(width:64,alignment:.trailing) }
             }.captionLabel().padding(.horizontal,18).frame(height:30).background(Palette.muted)
             if rows.isEmpty {
                 VStack(spacing:9) {
@@ -73,7 +82,7 @@ struct FlowList: View {
                 ScrollView {
                     LazyVStack(spacing:0) {
                         ForEach(rows) { row in
-                            Button { dash.focus(row) } label: { flow(row) }
+                            Button { dash.focus(row) } label: { flow(row,compact:compact,live:live) }
                                 .buttonStyle(.plain).help(row.host + " · " + row.path)
                                 .contextMenu {
                                     Button("查看分流详情") { dash.focus(row) }
@@ -92,14 +101,21 @@ struct FlowList: View {
                 if dash.filter == .ended {
                     Text("最近 15 分钟 · 最多 256 条")
                 } else {
-                    Text("已识别应用 \(rows.filter { !$0.process.isEmpty || $0.matchedApp != nil }.count) 条")
-                    Text(dash.lookupNote ?? (dash.paused ? "暂停采样" : "每秒采样"))
+                    Text("已识别应用 \(rows.identified) 条")
+                    Text(dash.lookupNote ?? (dash.paused ? "暂停采样" : live && dash.traffic.rate == nil ? "等待连续采样" : "每秒采样"))
                 }
             }.captionLabel().frame(height:33).padding(.horizontal,16)
         }.panelSurface()
     }
-    private func flow(_ row: Connection) -> some View {
-        HStack(spacing:10) {
+    private func amount(_ value:Double?,live:Bool,color:Color) -> some View {
+        Text(value.map { Transfer.display($0,speed:live) } ?? "—")
+            .foregroundStyle(live && (value ?? 0) > 0 ? color : Color.primary)
+            .opacity(live && (value ?? 0) == 0 ? 0.54 : 1)
+            .lineLimit(1).minimumScaleFactor(0.8).frame(width:86,alignment:.trailing)
+    }
+    private func flow(_ row: Connection,compact:Bool,live:Bool) -> some View {
+        let value = live ? row.rate : row.bytes
+        return HStack(spacing:10) {
             HStack(spacing:9) {
                 Image(systemName:row.direct ? "arrow.up.right" : "arrow.triangle.branch")
                     .font(.system(size:12,weight:.medium)).foregroundStyle(row.direct ? Color.secondary : Palette.green)
@@ -111,16 +127,16 @@ struct FlowList: View {
                         .font(.system(size:10.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
-            if dash.chosen == nil {
+            if !compact {
                 Text(row.rule).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
                     .frame(maxWidth:.infinity,alignment:.leading).help(row.rule)
             }
             Text(row.exit).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(row.direct ? Color.secondary : Palette.green)
-                .frame(width:126,alignment:.leading)
-            Text(Transfer.display(row.bytes.down)).frame(width:78,alignment:.trailing)
-            Text(Transfer.display(row.bytes.up)).frame(width:78,alignment:.trailing)
-            if dash.chosen == nil {
+                .frame(width:compact ? 92 : 126,alignment:.leading)
+            amount(value?.down,live:live,color:Palette.green)
+            amount(value?.up,live:live,color:.orange)
+            if !compact {
                 Text(TimeText.timestamp(row.started)).foregroundStyle(.secondary).frame(width:64,alignment:.trailing)
             }
         }.font(.system(size:11.5)).monospacedDigit().lineLimit(1)
@@ -149,16 +165,20 @@ struct FlowDetails: View {
                     .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("收起详情")
             }
             ScrollView {
-                VStack(alignment:.leading,spacing:16) {
-                    detail("目的地",item.host)
-                    detail("连接地址",item.destination)
-                    detail(item.matchedApp == nil ? "应用" : "应用 · 系统匹配",
-                           item.app.isEmpty ? (dash.locating ? "正在识别…" : "未识别") : item.app)
-                    detail("协议与入口",[item.transport,item.inbound].filter { !$0.isEmpty }.joined(separator:" · "))
+                VStack(alignment:.leading,spacing:13) {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(item.host).font(.system(size:14,weight:.semibold)).lineLimit(2)
+                            .truncationMode(.middle).textSelection(.enabled).help(item.host)
+                        let app = item.app.isEmpty ? (dash.locating ? "正在识别…" : "未识别应用") : item.app
+                        Text([app,item.transport,item.inbound].filter { !$0.isEmpty }.joined(separator:" · "))
+                            .captionLabel().lineLimit(2).textSelection(.enabled)
+                            .help(item.matchedApp == nil ? app : app + " · 系统匹配")
+                    }
+                    if item.active, let rate = item.rate {
+                        detail(dash.paused ? "暂停时速率" : "实时速率","↓ " + Transfer.display(rate.down,speed:true) +
+                               "     ↑ " + Transfer.display(rate.up,speed:true))
+                    }
                     detail("命中规则",item.explanation)
-                    DisclosureGroup("规则原文") {
-                        Text(item.rule).textSelection(.enabled).font(.system(size:11,design:.monospaced))
-                    }.font(.system(size:12))
                     Button { dash.follow(item) } label: {
                         Label(item.ruleKey == "final" ? "查看分流规则" : "定位规则",systemImage:"list.bullet.rectangle")
                     }.buttonStyle(.borderless)
@@ -179,8 +199,13 @@ struct FlowDetails: View {
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain).foregroundStyle(Palette.green).help("查看策略组 · " + group.tag)
                     }
+                    Divider()
+                    detail("连接地址",item.destination)
                     detail("开始时间",TimeText.timestamp(item.started))
                     detail("传输量","↓ " + Transfer.display(item.bytes.down) + "     ↑ " + Transfer.display(item.bytes.up))
+                    DisclosureGroup("规则原文") {
+                        Text(item.rule).textSelection(.enabled).font(.system(size:11,design:.monospaced))
+                    }.font(.system(size:12))
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }
             if item.active {

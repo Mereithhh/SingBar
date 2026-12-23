@@ -26,9 +26,9 @@ struct Contribution: Equatable, Identifiable {
     let rate:Transfer
     var id:String { row.id }
     static let limit = 5
-    static func collect(_ before:[Connection],previous:[Int?],frame:Frame,from start:Date,
+    static func collect(_ before:[Connection],previous:[Int],rows:inout [Connection],from start:Date,to end:Date,
                         recognized:[String:AppMatch]) -> [Contribution] {
-        let delta = frame.time.timeIntervalSince(start)
+        let delta = end.timeIntervalSince(start)
         typealias Entry = (index:Int,order:Double,bytes:Transfer)
         var down = [Entry](), up = [Entry]()
         func insert(_ index:Int,_ amount:Double,_ bytes:Transfer,into top:inout [Entry]) {
@@ -37,18 +37,19 @@ struct Contribution: Equatable, Identifiable {
             top.insert((index,amount,bytes),at:pos)
             if top.count > limit { top.removeLast() }
         }
-        for (i,row) in frame.rows.enumerated() {
+        for i in rows.indices {
             let bytes:Transfer
-            if let prior = previous[i], before[prior].started == row.started {
+            let prior = previous[i]
+            if prior >= 0, before[prior].started == rows[i].started {
                 let old = before[prior].bytes
-                guard row.bytes.down >= old.down && row.bytes.up >= old.up else { continue }
-                bytes = row.bytes - old
+                guard rows[i].bytes.down >= old.down && rows[i].bytes.up >= old.up else { continue }
+                bytes = rows[i].bytes - old
             } else {
                 // A newly observed, long-lived connection may predate our baseline.
-                guard row.bytes.total > 0, let born = row.startDate,
-                      born >= start, born <= frame.time else { continue }
-                bytes = row.bytes
+                guard let born = rows[i].startDate, born >= start, born <= end else { continue }
+                bytes = rows[i].bytes
             }
+            rows[i].rate = bytes/delta
             guard bytes.total > 0 else { continue }
             insert(i,bytes.down,bytes,into:&down)
             insert(i,bytes.up,bytes,into:&up)
@@ -56,7 +57,7 @@ struct Contribution: Equatable, Identifiable {
         var kept = Set<Int>()
         return (down + up).compactMap { i,_,bytes in
             guard kept.insert(i).inserted else { return nil }
-            var row = frame.rows[i]
+            var row = rows[i]
             if let app = recognized[row.id], app.start == row.started { row.matchedApp = app.name }
             return Contribution(row:row,rate:bytes/delta)
         }
@@ -77,15 +78,20 @@ struct RouteChange {
     let since: Date
     private(set) var evidence: Connection?
     private(set) var different: Connection?
+    private(set) var awaitingApp = false
     func matches(_ row:Connection) -> Bool {
-        row.host.caseInsensitiveCompare(target.host) == .orderedSame && row.port == target.port &&
-        row.transport == target.transport && row.inbound == target.inbound &&
-        (target.app.isEmpty || row.app.isEmpty || row.app == target.app)
+        row.port == target.port && row.transport == target.transport && row.inbound == target.inbound &&
+        row.host.caseInsensitiveCompare(target.host) == .orderedSame
     }
     mutating func observe(_ rows:[Connection]) {
         guard evidence == nil, target.host != "未知地址", !target.port.isEmpty else { return }
         for row in rows where row.id != target.id && matches(row) {
-            guard let start = row.startDate, start > since, !row.route.isEmpty else { continue }
+            guard let start = row.startDate, start > since, start.timeIntervalSince(since) <= 30,
+                  !row.route.isEmpty else { continue }
+            if !target.app.isEmpty {
+                if row.app.isEmpty { awaitingApp = true; continue }
+                if row.app != target.app { continue }
+            }
             if let i = row.route.firstIndex(of:group.tag), row.route.indices.contains(i+1),
                row.route[i+1] == selected {
                 evidence = row
@@ -103,14 +109,21 @@ struct RouteChange {
         if let change, change.since < cutoff { self.change = nil }
     }
     func receive(_ frame:Frame) {
+        if let last = traffic.last, frame.time <= last { return }
         traffic.append(frame)
         expireHistory(at:frame.time)
-        if let row = inspecting, !frame.rows.contains(where:{ $0.id == row.id && $0.started == row.started }) {
-            inspecting = nil
+        refreshInspection()
+    }
+    func refreshInspection() {
+        if let row = inspecting {
+            let updated = traffic.current.first { $0.id == row.id && $0.started == row.started }
+            if updated != row { inspecting = updated }
         }
-        if var ticket = change, ticket.evidence == nil, frame.time.timeIntervalSince(ticket.since) <= 30 {
+        if var ticket = change, ticket.evidence == nil, let now = traffic.last, now >= ticket.since,
+           now.timeIntervalSince(ticket.since) <= 30 {
             ticket.observe(traffic.current)
-            if ticket.evidence != nil || ticket.different?.id != change?.different?.id { change = ticket }
+            if ticket.evidence != nil || ticket.different?.id != change?.different?.id ||
+                ticket.awaitingApp != change?.awaitingApp { change = ticket }
         }
     }
     var chartEnd:Date { replay?.end ?? traffic.last ?? Date() }

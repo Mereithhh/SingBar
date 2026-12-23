@@ -10,6 +10,9 @@ import Darwin
         let store = Store(root:URL(fileURLWithPath:args[2]),bin:URL(fileURLWithPath:args[1]).appendingPathComponent("Contents"))
         try store.prepare()
         try snapshots()
+        try lookup()
+        try flowTable()
+        try manyFlows()
         try device()
         try demo(store)
         try await library(store)
@@ -109,6 +112,21 @@ import Darwin
         precondition(ticket.evidence == nil && ticket.different != nil)
         ticket.observe(try frame(start,[candidate],20).rows)
         precondition(ticket.evidence?.exit == "C")
+        var known = ticket.target
+        known.matchedApp = "Editor"
+        var check = RouteChange(target:known,group:group,previous:"A",selected:"B",since:start.addingTimeInterval(1))
+        var peer = try frame(start,[candidate],20).rows[0]
+        check.observe([peer])
+        precondition(check.awaitingApp && check.evidence == nil)
+        peer.matchedApp = "Browser"
+        check.observe([peer])
+        precondition(check.evidence == nil)
+        peer.matchedApp = "Editor"
+        check.observe([peer])
+        precondition(check.evidence?.exit == "C")
+        var expired = RouteChange(target:known,group:group,previous:"A",selected:"B",since:start.addingTimeInterval(-31))
+        expired.observe([peer])
+        precondition(expired.evidence == nil)
         print("stale, wrong port, wrong next hop and nested group OK")
     }
     static func device() throws {
@@ -195,8 +213,13 @@ import Darwin
             if rate.down > 0 {
                 guard let leader = dash.contributors.first else { fatalError("no live download leader") }
                 precondition(leader.row.id == connection.id && leader.rate.down > 0 && dash.rankingDown)
-                if ticks == 0 { dash.inspecting = leader.row }
+                if ticks == 0 { dash.open(.flows); dash.sortBy = .down }
+                precondition(dash.rows.first?.id == connection.id && dash.rows.first?.rate?.down == leader.rate.down)
+                if ticks == 1 { dash.open(.overview) }
+                if ticks < 2 { dash.inspecting = leader.row }
                 precondition(dash.inspecting?.id == connection.id)
+                precondition(dash.inspecting?.bytes == leader.row.bytes)
+                if ticks == 2 { dash.locateApps() }
                 ticks += 1
             } else if ticks > 0 {
                 precondition(frame.totals.down-original == 5242880 && dash.contributors.isEmpty)
@@ -228,18 +251,22 @@ import Darwin
         defer { m.active?.stop() }
         let api = m.active!.api
         dash.bind(api)
-        dash.receive(try await api.frame().0)
+        dash.receive(try await api.frame())
         let first = openEcho(port); defer { close(first) }
-        dash.receive(try await api.frame().0)
+        dash.receive(try await api.frame())
         dash.showPeak()
         guard let row = dash.contributors.first?.row else { fatalError("real echo missing from replay") }
-        precondition(row.route == ["Group","A"])
+        precondition(row.route == ["Group","A"] && row.direct)
+        let attributed = try await api.frame(identify:true)
+        let names = await attributed.lookup!.identify(missing:[row.id])
+        precondition(names[row.id]?.name == "replay-test")
+        print("one-pass lookup matched live TCP peer to test executable OK")
         dash.switchRoute(row,model:m,group:group,from:"A",to:"B")
         for await busy in m.$applying.values where !busy { break }
-        dash.receive(try await api.frame().0)
+        dash.receive(try await api.frame())
         precondition(m.current[group.id] == "B" && dash.change != nil && dash.change?.evidence == nil)
         let second = openEcho(port); defer { close(second) }
-        dash.receive(try await api.frame().0)
+        dash.receive(try await api.frame())
         precondition(dash.change?.evidence?.exit == "B" && dash.contributors.first?.row.exit == "A")
         echo(first);echo(second)
         dash.undoRoute(model:m)

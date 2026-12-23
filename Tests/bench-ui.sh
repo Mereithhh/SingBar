@@ -3,7 +3,27 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="${SINGBAR_TMP:-$PWD/build/tests}"
 mkdir -p "$tmp"
-xcrun swiftc -swift-version 5 -parse-as-library -O -whole-module-optimization -D LIVE \
-  Helper/Gate.swift Sources/{Attribution,Dashboard,Replay,DeviceTraffic,Tunnel,Storage,Session,Policies,Traffic}.swift \
-  Tests/MonitorBench.swift -o "$tmp/monitor"
-"$tmp/monitor"
+root="$PWD"
+flags=()
+for flag in "$@"; do
+    case "$flag" in
+        --baseline)
+            root="$tmp/reference-1.7.1"
+            mkdir -p "$root"
+            git archive v1.7.1 Sources Helper | tar -x -C "$root"
+            flags+=(-D LEGACY_TABLE)
+            ;;
+        --render) flags+=(-D RENDER) ;;
+        *) echo "usage: $0 [--baseline] [--render]" >&2; exit 2 ;;
+    esac
+done
+files=()
+for f in "$root"/Sources/*.swift; do
+    [[ "$f" == */App.swift || "$f" == */Migration.swift ]] || files+=("$f")
+done
+xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -O -whole-module-optimization \
+  ${flags[@]+"${flags[@]}"} "$root/Helper/Gate.swift" "${files[@]}" Tests/MonitorBench.swift -o "$tmp/monitor"
+fixtures="$(mktemp -d "$tmp/frames.XXXXXXXX")"
+trap 'rm -rf "$fixtures"' EXIT
+"$tmp/monitor" "$fixtures" --prepare
+/usr/bin/time -l "$tmp/monitor" "$fixtures"

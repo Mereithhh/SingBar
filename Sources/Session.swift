@@ -5,6 +5,7 @@ struct Controller {
     let port: Int
     let token: String
     var proxyPort = 7897
+    var directTags: Set<String>? = nil
     private static let http: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.connectionProxyDictionary = [:]
@@ -114,9 +115,9 @@ enum LocalPort {
         self.store = store
         self.settings = settings
         self.id = id
-        let (dir, token) = try store.makeRun(id: id, settings: settings, port: port, apiPort: apiPort)
+        let (dir, token, directTags) = try store.makeRun(id: id, settings: settings, port: port, apiPort: apiPort)
         self.directory = dir
-        self.api = Controller(port: apiPort, token: token, proxyPort: port)
+        self.api = Controller(port: apiPort, token: token, proxyPort: port, directTags:directTags)
     }
     // Read-only lifecycle for an already running release. The original process
     // retains the lease, and only an explicit disconnect may end that process.
@@ -125,7 +126,9 @@ enum LocalPort {
         self.store = store
         self.id = id
         self.settings = settings
-        self.api = Controller(port:19097,token:token)
+        let config = try? parse(directory.appendingPathComponent("config.json"))
+        let outbounds = config?["outbounds"] as? [JSON]
+        self.api = Controller(port:19097,token:token,directTags:outbounds.map(Store.directTags))
         self.ready = true
         self.stopped = true
     }

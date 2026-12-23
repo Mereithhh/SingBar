@@ -20,21 +20,14 @@ struct SocketKey: Hashable {
         self.targetPort = targetPort
     }
 
-    init?(metadata meta:JSON,proxyPort:Int) {
-        func port(_ key:String) -> UInt16 {
-            if let text = meta[key] as? String { return UInt16(text) ?? 0 }
-            if let number = meta[key] as? Int { return UInt16(exactly:number) ?? 0 }
-            return 0
-        }
-        let kind = (meta["type"] as? String ?? "").prefix { $0 != "/" }
-        let transport = (meta["network"] as? String ?? "").uppercased()
-        let local = meta["sourceIP"] as? String ?? ""
+    init?(row:Connection,source:String,port:UInt16,target:String?,proxyPort:Int) {
+        let kind = row.inbound.prefix { $0 != "/" }
         if kind == "tun" {
-            self.init(network:transport,source:local,sourcePort:port("sourcePort"),
-                      target:meta["destinationIP"] as? String ?? "",targetPort:port("destinationPort"))
-        } else if local == "127.0.0.1", transport == "TCP", ["mixed","http","socks"].contains(kind) {
-            self.init(network:transport,source:local,sourcePort:port("sourcePort"),
-                      target:local,targetPort:UInt16(exactly:proxyPort) ?? 0)
+            self.init(network:row.transport,source:source,sourcePort:port,
+                      target:target ?? "",targetPort:UInt16(row.port) ?? 0)
+        } else if source == "127.0.0.1", row.transport == "TCP", ["mixed","http","socks"].contains(kind) {
+            self.init(network:row.transport,source:source,sourcePort:port,
+                      target:source,targetPort:UInt16(exactly:proxyPort) ?? 0)
         } else { return nil }
     }
 
@@ -69,23 +62,16 @@ struct AppMatch {
     let start: String
 }
 
-enum AppLookup {
-    // Source addresses are decoded only for a requested attribution snapshot.
-    // Reuse the controller response. No extra HTTP call or socket history.
-    static func identify(_ data:Data,missing:Set<String>,proxyPort:Int) async -> [String:AppMatch] {
-        guard !Task.isCancelled, !missing.isEmpty,
-              let frame = try? JSONSerialization.jsonObject(with:data) as? JSON,
-              let entries = frame["connections"] as? [JSON] else { return [:] }
-        var targets = [SocketKey:(id:String,start:String)]()
-        for item in entries {
-            guard let id = item["id"] as? String, !id.isEmpty,
-                  let meta = item["metadata"] as? JSON,
-                  let key = SocketKey(metadata:meta,proxyPort:proxyPort) else { continue }
-            // Duplicate tuples can occur while a port is being reused.
-            let unique = targets[key] == nil && missing.contains(id)
-            targets[key] = (unique ? id : "",item["start"] as? String ?? "")
-        }
-        let names = resolve(Set(targets.compactMap { $0.value.id.isEmpty ? nil : $0.key }))
+struct AppLookup {
+    // Built only for a requested frame. Index all peers before filtering for
+    // missing names: an already attributed row can make a socket ambiguous.
+    private(set) var targets = [SocketKey:(id:String,start:String)]()
+    mutating func add(_ key:SocketKey,row:Connection) {
+        targets[key] = (targets[key] == nil ? row.id : "",row.started)
+    }
+    func identify(missing:Set<String>) async -> [String:AppMatch] {
+        guard !Task.isCancelled, !missing.isEmpty else { return [:] }
+        let names = Self.resolve(Set(targets.compactMap { missing.contains($0.value.id) ? $0.key : nil }))
         var matches = [String:AppMatch]()
         for (socket,name) in names {
             if let hit = targets[socket], !hit.id.isEmpty { matches[hit.id] = AppMatch(name:name,start:hit.start) }

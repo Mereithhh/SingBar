@@ -38,9 +38,23 @@ struct RouteRule: Identifiable {
         guard oldValue != page else { return }
         replay = nil; inspecting = nil; example = nil
         search = ""; selected = nil; filter = .all; exitFilter = nil; origin = nil
-        reconcile()
+        // The two live pages use the same sampler and attribution results.
+        // Restarting it discards the current one-second measurement.
+        if !(oldValue.live && page.live && api != nil && sampler != nil) { reconcile() }
     } }
-    @Published var traffic = Traffic()
+    @Published var traffic = Traffic() {
+        didSet { cachedRows = nil; cachedBuckets = nil }
+    }
+    @Published var displayRates = true
+    var showingRates:Bool { page == .flows && filter != .ended && displayRates }
+    private var cachedRows: FlowRows?
+    private var cachedBuckets: [Bucket]?
+    var buckets: [Bucket] {
+        if let cachedBuckets { return cachedBuckets }
+        let values = traffic.breakdown
+        cachedBuckets = values
+        return values
+    }
     @Published var rules: [RouteRule] = []
     @Published var search = ""
     @Published var selected: String?
@@ -59,7 +73,7 @@ struct RouteRule: Identifiable {
     @Published var seconds = 60
     @Published var paused = false { didSet { reconcile() } }
     @Published var samplingError: String?
-    @Published var sortBy = SortKey.total
+    @Published var sortBy = SortKey.down
     @Published var descending = true
     @Published var chartMode = ChartMode.both
     @Published var replay: ReplayCursor? {
@@ -71,7 +85,13 @@ struct RouteRule: Identifiable {
         }
     }
     @Published var inspecting: Connection?
-    @Published var change: RouteChange?
+    @Published var change: RouteChange? {
+        didSet {
+            if change?.awaitingApp == true && change?.evidence == nil && oldValue?.awaitingApp != true {
+                checkedApps = false
+            }
+        }
+    }
     @Published var example:Dashboard? {
         didSet { if oldValue !== example && visible { reconcile() } }
     }
@@ -84,7 +104,7 @@ struct RouteRule: Identifiable {
         self.monitorDevice = monitorDevice
     }
     enum ChartMode: String, CaseIterable { case both = "全部", down = "下载", up = "上传" }
-    enum SortKey { case host, route, down, up, total, start }
+    enum SortKey { case host, route, down, up, start }
     var visible = false { didSet { if visible != oldValue { reconcile() } } }
     var running: Bool { sampler != nil }
     private var api: Controller?
@@ -140,7 +160,7 @@ struct RouteRule: Identifiable {
     }
     func openExit(_ bucket: Bucket) {
         open(.flows)
-        if bucket.exits == ["直连"] { filter = .direct }
+        if bucket.exits == ["直连"] && traffic.current.allSatisfy({ $0.direct == ($0.exit == "直连") }) { filter = .direct }
         else { exitFilter = bucket }
     }
     func closeWindow() {
@@ -160,10 +180,16 @@ struct RouteRule: Identifiable {
     }
     func locateApps() {
         guard visible, page.live, !paused, !locating, api != nil else { return }
-        reconcile(manualLookup:true)
+        // Inspect the next scheduled response. A second request would break
+        // the current rate interval and force the chart to restart.
+        manualLookup = true
+        lookupNote = "等待下一次采样…"
     }
-    private func locateApps(in data:Data,proxyPort:Int,manual:Bool) {
-        guard !traffic.current.isEmpty else { return }
+    private func locateApps(in lookup:AppLookup,manual:Bool) {
+        guard !traffic.current.isEmpty else {
+            if manual { lookupNote = "没有活动连接" }
+            return
+        }
         checkedApps = true
         let missing = Set(traffic.current.compactMap { $0.process.isEmpty && $0.matchedApp == nil ? $0.id : nil })
         guard !missing.isEmpty else {
@@ -173,16 +199,19 @@ struct RouteRule: Identifiable {
         locating = true
         let stamp = generation
         attribution = Task { [weak self] in
-            let results = await AppLookup.identify(data,missing:missing,proxyPort:proxyPort)
+            let results = await lookup.identify(missing:missing)
             guard let self, !Task.isCancelled, stamp == generation else { return }
             traffic.identify(results)
+            refreshInspection()
             if manual { lookupNote = results.isEmpty ? "没有新增匹配" : "本次新增 \(results.count) 条" }
             locating = false
             attribution = nil
         }
     }
-    func reconcile(manualLookup:Bool = false) {
+    private var manualLookup = false
+    func reconcile() {
         generation += 1
+        manualLookup = false
         if sampler != nil { traffic.interrupt() }
         sampler?.cancel(); sampler = nil
         ruleRequest?.cancel(); ruleRequest = nil
@@ -227,10 +256,14 @@ struct RouteRule: Identifiable {
         sampler = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    let (frame,data) = try await api.frame()
+                    let identify = self.map { !$0.locating && (!$0.checkedApps || $0.manualLookup) } ?? false
+                    let frame = try await api.frame(identify:identify)
                     guard self?.generation == stamp, !Task.isCancelled else { return }
                     self?.receive(frame)
-                    if let self, !checkedApps { locateApps(in:data,proxyPort:api.proxyPort,manual:manualLookup) }
+                    if let self, let lookup = frame.lookup, !locating {
+                        locateApps(in:lookup,manual:manualLookup)
+                        manualLookup = false
+                    }
                     if self?.samplingError != nil { self?.samplingError = nil }
                 } catch {
                     guard self?.generation == stamp, !Task.isCancelled else { return }
@@ -257,34 +290,14 @@ struct RouteRule: Identifiable {
         guard let selected else { return nil }
         return traffic.current.first { $0.id == selected } ?? traffic.recent.first { $0.id == selected }
     }
-    var rows: [Connection] {
-        if page == .overview { return sorted(traffic.current) }
-        let key = search.trimmingCharacters(in:.whitespacesAndNewlines)
-        let base = filter == .ended ? traffic.recent : traffic.current
-        return sorted(base.filter { row in
-            if let exitFilter, !exitFilter.exits.contains(row.exit) { return false }
-            if filter == .direct && !row.direct { return false }
-            if filter == .proxy && (row.direct || row.route.isEmpty) { return false }
-            return row.matches(key)
-        })
-    }
-    private func sorted(_ rows: [Connection]) -> [Connection] {
-        let reverse = descending
-        // Compare only the selected column. Moving entire connection records on
-        // every comparison retains and releases strings that the sort never uses.
-        func ordered<T:Comparable>(_ value: (Connection)->T) -> [Connection] {
-            func before(_ a:T,_ b:T) -> Bool { reverse ? a > b : a < b }
-            var keys = rows.indices.map { (key:value(rows[$0]),index:$0) }
-            keys.sort { before($0.key,$1.key) }
-            return keys.map { rows[$0.index] }
-        }
-        switch sortBy {
-        case .host: return ordered { $0.host }
-        case .route: return ordered { $0.exit }
-        case .down: return ordered { $0.bytes.down }
-        case .up: return ordered { $0.bytes.up }
-        case .total: return ordered { $0.bytes.total }
-        case .start: return ordered { $0.started }
-        }
+    var rows: FlowRows {
+        let query = FlowQuery(filter:page == .overview ? .all : filter,
+                              exits:page == .overview ? nil : exitFilter?.exits,
+                              search:page == .overview ? "" : search.trimmingCharacters(in:.whitespacesAndNewlines),
+                              sort:sortBy, descending:descending, live:showingRates)
+        if let cachedRows, cachedRows.query == query { return cachedRows }
+        let result = FlowRows(query.filter == .ended ? traffic.recent : traffic.current,query:query)
+        cachedRows = result
+        return result
     }
 }

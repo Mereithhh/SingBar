@@ -199,7 +199,7 @@ struct Store {
             }
             do {
                 _ = try profile(msg)
-                let (candidate,_) = try makeRun(id:msg,settings:Preferences(),port:7897,apiPort:19097)
+                let (candidate,_,_) = try makeRun(id:msg,settings:Preferences(),port:7897,apiPort:19097)
                 defer { try? Self.fm.removeItem(at:candidate) }
                 _ = try Tunnel.packet(directory:candidate,short:false)
                 return msg
@@ -278,7 +278,10 @@ struct Store {
         guard let old = index?.previous else { throw Failure("没有上个版本") }
         try promote(old)
     }
-    func makeRun(id: String, settings: Preferences, port: Int, apiPort: Int) throws -> (URL, String) {
+    static func directTags(_ outbounds:[JSON]) -> Set<String> {
+        Set(outbounds.compactMap { $0["type"] as? String == "direct" ? $0["tag"] as? String : nil })
+    }
+    func makeRun(id: String, settings: Preferences, port: Int, apiPort: Int) throws -> (URL, String, Set<String>) {
         let snapshot = try directory(id)
         var config = try parse(snapshot.appendingPathComponent("profile.json"))
         guard var obs = config["outbounds"] as? [JSON], var inputs = config["inbounds"] as? [JSON],
@@ -308,7 +311,7 @@ struct Store {
                 try Self.fm.copyItem(at: file, to: temp.appendingPathComponent(file.lastPathComponent))
             }
             try write(Data(String(getpid()).utf8), temp.appendingPathComponent("lease"))
-            return (temp, token)
+            return (temp, token, Self.directTags(obs))
         } catch {
             try? Self.fm.removeItem(at: temp)
             throw error

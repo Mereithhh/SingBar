@@ -59,10 +59,15 @@ struct Connection: Identifiable, Equatable {
     }
     let route: [String]
     let bytes: Transfer
+    // nil means no valid interval, different from an observed idle connection.
+    var rate: Transfer?
     let started: String
     var ended: Date?
-    var direct: Bool { route.last?.uppercased() == "DIRECT" }
-    var exit: String { direct ? "直连" : route.last ?? "未知" }
+    let direct: Bool
+    var exit: String {
+        if direct && route.last?.uppercased() == "DIRECT" { return "直连" }
+        return route.last ?? "未知"
+    }
     var path: String { route.isEmpty ? "未知" : route.joined(separator:" → ") }
     var active: Bool { ended == nil }
     var app: String {
@@ -72,12 +77,7 @@ struct Connection: Identifiable, Equatable {
         }
         return (process as NSString).lastPathComponent
     }
-    func matches(_ key: String) -> Bool {
-        key.isEmpty || [host, destination, process, matchedApp ?? "", rule, path, exit, transport, inbound]
-            .contains { $0.localizedCaseInsensitiveContains(key) }
-    }
-
-    fileprivate init?(_ item: ConnectionSnapshot.Row) {
+    fileprivate init?(_ item: ConnectionSnapshot.Row, directTags:Set<String>?) {
         guard let uid = item.id, !uid.isEmpty, let meta = item.metadata else { return nil }
         id = uid
         let address = meta.destinationIP ?? ""
@@ -92,12 +92,16 @@ struct Connection: Identifiable, Equatable {
         ruleKey = item.rule ?? ""
         payload = item.rulePayload
         route = Array((item.chains ?? []).reversed())
+        if let tag = route.last { direct = directTags?.contains(tag) ?? (tag.uppercased() == "DIRECT") }
+        else { direct = false }
         started = item.start ?? ""
         bytes = Transfer(down: item.download ?? 0, up: item.upload ?? 0)
     }
 }
 
 private struct ConnectionSnapshot: Decodable {
+    static let tagsKey = CodingUserInfoKey(rawValue:"SingBar.directTags")!
+    static let lookupKey = CodingUserInfoKey(rawValue:"SingBar.lookupPort")!
     struct Port: Decodable {
         let value: String
         init(from decoder:Decoder) throws {
@@ -116,15 +120,45 @@ private struct ConnectionSnapshot: Decodable {
         let metadata: Meta?
         let download, upload:Double?
     }
+    private struct Origin:Decodable {
+        struct Peer:Decodable { let sourceIP:String; let sourcePort:Port }
+        let metadata:Peer
+    }
+    private(set) var lookup:AppLookup?
     let downloadTotal, uploadTotal:Double
-    let connections:[Row]
+    let connections:[Connection]
     enum CodingKeys: String, CodingKey { case uploadTotal,downloadTotal,connections }
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy:CodingKeys.self)
         downloadTotal = try values.decode(Double.self,forKey:.downloadTotal)
         uploadTotal = try values.decode(Double.self,forKey:.uploadTotal)
+        let proxyPort = decoder.userInfo[Self.lookupKey] as? Int
+        if proxyPort != nil { lookup = AppLookup() }
         // An explicit null is an empty list. A missing field is a failed sample.
-        connections = try values.decode([Row]?.self,forKey:.connections) ?? []
+        if try values.decodeNil(forKey:.connections) { connections = []; return }
+        var rows = try values.nestedUnkeyedContainer(forKey:.connections)
+        let tags = decoder.userInfo[Self.tagsKey] as? Set<String>
+        var result = [Connection]()
+        result.reserveCapacity(rows.count ?? 0)
+        while !rows.isAtEnd {
+            if let proxyPort {
+                // Reuse the parsed document for optional origin fields without
+                // keeping source IPs or raw controller data in traffic history.
+                let decoder = try rows.superDecoder()
+                let item = try Row(from:decoder)
+                guard let row = Connection(item,directTags:tags) else { continue }
+                result.append(row)
+                if let peer = try? Origin(from:decoder).metadata,
+                   let port = UInt16(peer.sourcePort.value),
+                   let key = SocketKey(row:row,source:peer.sourceIP,port:port,
+                                       target:item.metadata?.destinationIP,proxyPort:proxyPort) {
+                    lookup?.add(key,row:row)
+                }
+            } else if let row = Connection(try rows.decode(Row.self),directTags:tags) {
+                result.append(row)
+            }
+        }
+        connections = result
     }
 }
 
@@ -132,11 +166,16 @@ struct Frame {
     let time: Date
     let totals: Transfer
     let rows: [Connection]
-    init(bytes:Data,at time:Date = Date()) throws {
-        let data = try JSONDecoder().decode(ConnectionSnapshot.self,from:bytes)
+    let lookup:AppLookup?
+    init(bytes:Data,at time:Date = Date(),directTags:Set<String>? = nil,lookupPort:Int? = nil) throws {
+        let decoder = JSONDecoder()
+        decoder.userInfo[ConnectionSnapshot.tagsKey] = directTags
+        decoder.userInfo[ConnectionSnapshot.lookupKey] = lookupPort
+        let data = try decoder.decode(ConnectionSnapshot.self,from:bytes)
+        lookup = data.lookup
         self.time = time
         totals = .init(down:data.downloadTotal,up:data.uploadTotal)
-        rows = data.connections.compactMap(Connection.init)
+        rows = data.connections
     }
 }
 struct Bucket: Identifiable {
@@ -201,7 +240,7 @@ struct Traffic {
         // One ID lookup per old row handles both replay and recently closed connections.
         var indices = [String:Int](minimumCapacity:frame.rows.count)
         for i in frame.rows.indices { indices[frame.rows[i].id] = i }
-        var previous = [Int?](repeating:nil,count:frame.rows.count)
+        var previous = [Int](repeating:-1,count:frame.rows.count)
         if last != nil && delta < 3.5 {
             var ended = [Connection]()
             for i in current.indices {
@@ -210,13 +249,15 @@ struct Traffic {
                 } else if ended.count < 256 {
                     var row = current[i]
                     row.ended = frame.time
+                    row.rate = nil
                     ended.append(row)
                 }
             }
             if !ended.isEmpty { recent = Array((ended + recent).prefix(256)) }
         }
+        var rows = frame.rows
         if continuous, let last, delta > 0 && delta < 3.5 && frame.totals.down >= totals.down && frame.totals.up >= totals.up {
-            let leaders = Contribution.collect(current,previous:previous,frame:frame,from:last,recognized:recognized)
+            let leaders = Contribution.collect(current,previous:previous,rows:&rows,from:last,to:frame.time,recognized:recognized)
             samples.append(.init(time:frame.time,rate:(frame.totals - totals) / delta,leaders:leaders))
         }
         continuous = true
@@ -224,7 +265,7 @@ struct Traffic {
         recent.removeAll { indices[$0.id] != nil || frame.time.timeIntervalSince($0.ended ?? frame.time) > 900 }
         totals = frame.totals
         last = frame.time
-        current = frame.rows
+        current = rows
         if !recognized.isEmpty {
             recognized = recognized.filter { indices[$0.key] != nil }
             attachNames()
@@ -247,9 +288,9 @@ struct Traffic {
     }
 }
 extension Controller {
-    func frame() async throws -> (Frame,Data) {
+    func frame(identify:Bool = false) async throws -> Frame {
         let data = try await request("/connections",timeout:3)
-        return (try Frame(bytes:data),data)
+        return try Frame(bytes:data,directTags:directTags,lookupPort:identify ? proxyPort : nil)
     }
     func closeFlow(_ id: String) async throws {
         try require(UUID(uuidString:id) != nil, "连接编号无效")
