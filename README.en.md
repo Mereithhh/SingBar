@@ -1,6 +1,6 @@
-# SingBar
+# SingBar · Native Mac proxy client
 
-**Which app is downloading? Where did the request go?** Follow a spike on the live chart to the matching rule and exit. After switching routes, check what the next connection actually used.
+**See bandwidth by app and routing by connection.** SingBar is a free, open-source menu bar app with sing-box built in. Paste a supported Clash or sing-box subscription to convert it on your Mac.
 
 ## [↓ Download SingBar for Mac · Universal DMG](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg)
 
@@ -8,9 +8,28 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 
 [15-second demo](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [Release files and SHA-256](https://github.com/Mereithhh/SingBar/releases/latest) · [Measurements](docs/measurements.md) · [Discussion](https://github.com/Mereithhh/SingBar/discussions/1)
 
+- Rank apps by upload or download speed. Scrub through 15 minutes of samples to see which connections drove a spike.
+- Inspect the matching rule and actual exit. Switch nodes without forcing existing downloads to reconnect. Check the next matching connection or close just one old connection.
+- Try a subscription in an isolated Chrome window before enabling system-wide routing.
+
+The live overview and bundled core used **about 60 MiB combined** with 512 idle loopback connections in our benchmark.
+
 ![Inspect a spike, switch routes and verify a new connection using synthetic data](docs/demo.gif)
 
-SingBar is an independent SwiftUI and AppKit menu bar client powered by [sing-box](https://github.com/SagerNet/sing-box). Live monitoring starts automatically. Drag the chart to inspect the past. Bring your own subscription or try the built-in offline demo.
+## Choosing between SingBar and Clash Verge Rev
+
+SingBar is a native SwiftUI and AppKit client for [sing-box](https://github.com/SagerNet/sing-box) on Mac. Choose it for local subscription conversion, traffic history and route verification. [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/tree/v2.5.10) uses Mihomo and supports Windows, Linux and macOS. It is a better fit for remote proxy providers or complex Mihomo configurations.
+
+On the same Mac with 512 loopback connections, SingBar's bundled core used **23% less memory**. Mihomo returned the connection list faster and had slightly higher encrypted throughput.
+
+| Standalone core tests | SingBar 1.16.0 · sing-box | Clash Verge Rev 2.5.10 · Mihomo |
+| --- | ---: | ---: |
+| Memory with 512 connections | 29.65 MiB | 38.45 MiB |
+| Read connection list | 2.627 ms | 0.985 ms |
+| Direct loopback throughput | 5,902 MiB/s | 5,660 MiB/s |
+| Shadowsocks loopback throughput | 2,288 MiB/s | 2,400 MiB/s |
+
+The table excludes both desktop interfaces. Internet speeds depend on the network and server. With 512 idle connections in the list, SingBar 1.16 used 36% less combined client and core CPU time than 1.15. [Measurements and methods](docs/measurements.md)
 
 ## Install
 

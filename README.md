@@ -1,16 +1,42 @@
-# SingBar
+# SingBar · Mac 原生代理客户端
 
-**谁在占带宽？这条下载走了哪个节点？** 在 Mac 上按应用看实时网速，点开一条连接就能看命中的规则和实际出口。装了 Google Chrome 的 Mac 还可以一键打开独立窗口试用订阅，免填代理地址。
+**按应用看网速，按连接查分流。** SingBar 免费开源，内置 sing-box。粘贴常用的 Clash 或 sing-box 订阅就能用，无需把订阅交给在线转换网站。
 
 [![下载 Mac 版 DMG](docs/download.svg)](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg)
 
 [直接下载](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg) · macOS 14+ · Apple 芯片和 Intel 通用 · 内置内核 · [首次打开说明（未公证）](#安装)
 
-[官网与安装说明](https://mereithhh.github.io/SingBar/) · [English](README.en.md) · [15 秒高清演示](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [订阅兼容性](#订阅兼容性) · [实测数据](docs/measurements.md) · [讨论](https://github.com/Mereithhh/SingBar/discussions/1)
+[官网](https://mereithhh.github.io/SingBar/) · [English](README.en.md) · [15 秒演示](https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-demo.mp4) · [订阅兼容性](#订阅兼容性) · [性能对比](#性能对比) · [讨论](https://github.com/Mereithhh/SingBar/discussions/1)
+
+- **查流量**　按上传或下载速度给应用排序。拖动曲线，回看最近 15 分钟流量高峰时的主要连接。
+- **查分流**　点一条连接，就能看到它来自哪个应用、命中了哪条规则、实际用了哪个节点。无法识别的应用会单独列出。
+- **换节点**　已有下载可以继续。SingBar 会用新连接核对换线结果。需要重试时，可以只断开一条旧连接。
+- **试订阅**　可以只让一个临时 Chrome 窗口走代理，其他应用不受影响。需要整台 Mac 分流时，打开整机 TUN。
+
+**实时概览约占 60 MiB 内存**，含 sing-box，测试时保持 512 条本机空闲连接。[查看测试条件](docs/measurements.md)
 
 ![拖动流量峰值、查看分流、切换并验证出口。15 秒离线示例。](docs/demo.gif)
 
-SingBar 是用 SwiftUI 和 AppKit 开发的开源菜单栏客户端，使用 [sing-box](https://github.com/SagerNet/sing-box) 转发流量。连接后自动显示实时上下行，拖动曲线才进入回放。演示使用模拟数据。实际联网需自备订阅或节点。
+演示使用模拟数据。实际联网需自备订阅或节点。
+
+## 和 Clash Verge Rev 怎么选？
+
+**SingBar** 用 SwiftUI 和 AppKit 开发，常驻 Mac 菜单栏。适合想用 [sing-box](https://github.com/SagerNet/sing-box)、在本机转换订阅、回看流量并核对换线结果的人。
+
+**[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/tree/v2.5.10)** 使用 Mihomo 内核，支持 Windows、Linux 和 macOS。如果你依赖远程节点提供器或复杂的 Mihomo 规则，继续用它更省事。迁移前可先核对 [SingBar 支持的配置](#订阅兼容性)。
+
+## 性能对比
+
+在同一台 Mac 上，保持 512 条本机连接，SingBar 自带的内核比 Clash Verge Rev 自带的内核**少用 8.8 MiB 内存，约 23%**。Mihomo 读取连接列表更快，加密传输也略快。
+
+| 只测内核 | SingBar 1.16.0 的 sing-box | Clash Verge Rev 2.5.10 的 Mihomo |
+| --- | ---: | ---: |
+| 512 条连接时的内存占用 | 29.65 MiB | 38.45 MiB |
+| 读取连接列表耗时 | 2.627 ms | 0.985 ms |
+| 本机直连传输速度 | 5,902 MiB/s | 5,660 MiB/s |
+| 本机 Shadowsocks 加密传输速度 | 2,288 MiB/s | 2,400 MiB/s |
+
+表中数据来自本机测试，无法推算两个桌面 App 的总占用或外网速度。另测 SingBar 自身，在 512 条空闲连接下打开连接列表，1.16 的客户端和内核合计消耗的 CPU 时间比 1.15 少 36%。[逐轮数据和复测方法](docs/measurements.md)
 
 ## 安装
 
