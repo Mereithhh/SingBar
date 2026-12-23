@@ -9,6 +9,7 @@ import Darwin
         let args = CommandLine.arguments
         let store = Store(root:URL(fileURLWithPath:args[2]),bin:URL(fileURLWithPath:args[1]).appendingPathComponent("Contents"))
         try store.prepare()
+        try temporaryBrowser(store.root)
         coreSnapshots()
         try snapshots()
         try lookup()
@@ -23,6 +24,32 @@ import Darwin
         try await library(store)
         try await realCore(store,port:args[3])
     }
+    static func temporaryBrowser(_ folder:URL) throws {
+        for invalid in [-1,0,65536] {
+            precondition((try? GuestChrome(port:invalid,temporary:folder)) == nil)
+        }
+        let live = try GuestChrome(port:17897,temporary:folder)
+        defer { live.clean() }
+        live.mark(getpid())
+        let old = try GuestChrome(port:17897,temporary:folder)
+        old.mark(pid_t.max)
+        let untouched = try GuestChrome(port:17897,temporary:folder)
+        defer { untouched.clean() }
+        let next = try GuestChrome(port:17897,temporary:folder)
+        defer { next.clean() }
+        let fm = FileManager.default
+        precondition(!fm.fileExists(atPath:old.profile.path))
+        precondition(fm.fileExists(atPath:untouched.profile.path) && fm.fileExists(atPath:live.profile.path))
+        let info = try fm.attributesOfItem(atPath:next.profile.path)
+        precondition(info[.posixPermissions] as? Int == 0o700 && next.profile != live.profile)
+        let process = next.process(URL(fileURLWithPath:"/usr/bin/true"))
+        let options = process.arguments!
+        precondition(options.contains("--user-data-dir=\(next.profile.path)") && options.contains("--incognito"))
+        precondition(options.filter { $0.hasPrefix("--proxy-") } == ["--proxy-server=http://127.0.0.1:17897"])
+        precondition(options.last == "about:blank" && process.environment?["HTTPS_PROXY"] == nil)
+        precondition(!GuestChrome.signedByGoogle(process.executableURL!))
+        print("temporary Chrome: protected profile, local-only proxy argument, stale cleanup, other profiles retained OK")
+    }
     static func onboarding(_ parent:Store,port:String) async throws {
         let store = Store(root:parent.root.appendingPathComponent("first run"),bin:parent.bin)
         try store.prepare()
@@ -30,6 +57,7 @@ import Darwin
         let desktop = Desktop(model:m)
         let draft = ImportDraft()
         precondition(m.link == .local && !m.canToggle && desktop.dash.showingSetup)
+        precondition(!m.browser.available(m) && m.browser.child == nil)
         precondition(!desktop.dash.running && draft.resolvedName([]) == "订阅 1")
         precondition(draft.resolvedName([SavedSource(name:"订阅 2",current:"b")]) == "订阅 1")
         m.update(link:"invalid://never-echo",adding:"One",connect:true)
@@ -57,6 +85,7 @@ import Darwin
         for await busy in m.$syncing.values where !busy { break }
         for await phase in m.$phase.values where phase == .on || phase == .off { break }
         precondition(m.online && m.link == .local && store.prefs.link == .local && !m.managingService)
+        precondition(m.browser.available(m) == (GuestChrome.installed != nil) && m.browser.child == nil)
         precondition(Model(store).link == .local)
         let running = try parse(m.active!.directory.appendingPathComponent("config.json"))
         let ins = running["inbounds"] as! [JSON]
@@ -78,9 +107,14 @@ import Darwin
         desktop.dash.confirmTunnel = true
         desktop.windowWillClose(Notification(name:NSWindow.willCloseNotification))
         precondition(!desktop.dash.confirmTunnel)
+        // Same-actor submission and cancellation before yielding. Never
+        // launch a real browser from the normal offline suite.
+        m.browser.open(m)
+        precondition(m.browser.opening == (m.browser.binary != nil))
         // Inject the privileged boundary only. Stop and restore the real local core.
         m.handoff { next in
             precondition(!original.isRunning && next.settings.link == .tun && store.prefs.link == .local)
+            precondition(!m.browser.opening && m.browser.child == nil)
             throw Failure("测试未授权")
         }
         for await phase in m.$phase.values where phase == .on { break }
@@ -93,6 +127,7 @@ import Darwin
         }
         for await phase in m.$phase.values where phase == .on { break }
         precondition(m.link == .tun && !m.canSwitchToTunnel && store.prefs.link == .tun && m.statusText == "整机已连接")
+        precondition(!m.browser.available(m) && m.browser.child == nil)
         m.disconnect()
         for await phase in m.$phase.values where phase == .off { break }
         precondition(m.active == nil && !m.connectAfterImport)

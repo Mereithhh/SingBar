@@ -33,7 +33,9 @@ struct Welcome:View {
                 Divider()
                 VStack(alignment:.leading,spacing:10) {
                     Text("连接方式").font(.headline)
-                    mode(.local,icon:"cable.connector",hint:"仅监听 127.0.0.1:7897，需在应用内指定 HTTP 或 SOCKS5 代理。")
+                    mode(.local,icon:"cable.connector",hint:model.browser.binary == nil
+                         ? "不改系统网络。在应用内指定 HTTP 或 SOCKS5 代理 \(model.endpoint)。"
+                         : "可直接打开临时 Chrome。其他应用需指定代理 \(model.endpoint)。")
                     mode(.tun,icon:"desktopcomputer",hint:model.serviceReady
                          ? "接管系统流量。已安装整机服务，连接时无需再次授权。"
                          : model.serviceInstalled ? "整机服务不可用，请先在更多设置中修复。"

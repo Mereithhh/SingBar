@@ -27,7 +27,7 @@
     <div class="copy">
       <p class="kind">开源 macOS 代理客户端 · 内置 sing-box</p>
       <h1 id="headline">谁在下载？<br><span>走了哪条线？</span></h1>
-      <p class="intro">按应用看实时网速。点开 Safari，看每条连接走了哪个节点、命中了哪条规则。换线后，用新连接验证出口。</p>
+      <p class="intro">按应用看实时网速，点开连接查规则和出口。装了 Chrome？打开独立窗口试用订阅，无需改系统代理。</p>
       <div class="actions">
         <a class="cta" href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 16v4h18v-4"/></svg>
@@ -68,7 +68,7 @@
           <p>本版使用临时签名，尚无 Apple 公证。如果系统无法验证开发者，请先看<a href="#trust">首次打开说明</a>。打开后可先体验离线示例。</p>
         </li>
         <li><h3>粘贴自己的订阅</h3>
-          <p>选择连接方式，点「校验并连接」。订阅在 Mac 上转换，地址和凭据以明文保存在当前账户的数据目录。</p>
+          <p>点「校验并连接」。本机模式下可<a href="local.png">打开临时 Chrome</a> 试用。订阅在 Mac 上转换，地址和凭据以明文保存在当前账户的数据目录。</p>
         </li>
       </ol>
       <details id="trust">
@@ -77,6 +77,7 @@
       </details>
       <details>
         <summary>本机代理就绪，为什么浏览器还没走代理？</summary>
+        <p>已有窗口保持原设置。装有 Google Chrome 时，可点「实时概览 → 打开临时 Chrome」，在新的无痕窗口按 ⌘L 输入网址。它使用独立的临时资料目录。断开时会请求关闭这个窗口，请先保存工作。下载的文件会保留。</p>
         <p>默认只在本机提供 HTTP 和 SOCKS5 代理。点左下角的 <code>127.0.0.1:7897</code> 复制地址，粘贴到目标应用的代理设置里。要让整台 Mac 按规则分流，请先退出其他隧道客户端，然后选「改用整机 TUN…」。首次安装服务需要管理员确认，日常连接复用授权。升级、修复和卸载服务时需要再次确认。</p>
         <p><a href="local.png">查看应用中的操作位置</a></p>
       </details>

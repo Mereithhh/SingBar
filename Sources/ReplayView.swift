@@ -80,17 +80,27 @@ private struct TrafficRanking: View {
             }.buttonStyle(.borderless).padding(.horizontal,15).frame(height:46)
             Divider()
             if rows.isEmpty && wide && live && model.online && model.link == .local && !model.offline &&
-                !dash.paused && dash.samplingError == nil && dash.traffic.current.isEmpty && dash.traffic.totals.total == 0 {
+                !dash.paused && dash.samplingError == nil && dash.traffic.current.isEmpty && total == 0 {
+                let chrome = model.browser.available(model)
                 VStack(spacing:12) {
-                    Label("正在等待应用使用代理",systemImage:"cable.connector").font(.headline)
-                    Text("在应用的代理设置中填入 \(model.endpoint)，然后重新发起请求。")
+                    Text(chrome ? "打开网页，看看它走哪条线路" : "正在等待应用使用代理")
+                        .font(.system(size:16,weight:.semibold))
+                    Text(chrome ? model.browser.hint : "在应用的代理设置中填入 \(model.endpoint)，然后重新发起请求。")
                         .foregroundStyle(.secondary).textSelection(.enabled)
                     HStack(spacing:12) {
-                        Button("复制 HTTP 地址") { model.copyProxy() }
-                        Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
-                        Button("改用整机 TUN…",action:switchScope)
-                            .buttonStyle(.borderedProminent).disabled(!model.canSwitchToTunnel)
-                            .help(model.pending ? "有新配置待生效，请先重连" : "让整台 Mac 按当前模式分流")
+                        if chrome {
+                            BrowserButton(model).buttonStyle(.borderedProminent).controlSize(.large)
+                            Menu("其他应用 · \(model.endpoint)") {
+                                Button("复制 HTTP 地址") { model.copyProxy() }
+                                Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
+                            }.fixedSize()
+                            Button("改用整机 TUN…",action:switchScope).disabled(!model.canSwitchToTunnel)
+                        } else {
+                            Button("复制 HTTP 地址") { model.copyProxy() }
+                            Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
+                            Button("改用整机 TUN…",action:switchScope)
+                                .buttonStyle(.borderedProminent).disabled(!model.canSwitchToTunnel)
+                        }
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             } else if byApp && !dash.traffic.current.isEmpty {

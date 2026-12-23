@@ -46,6 +46,7 @@ import Combine
     var refreshPending = false
     var inspection = 0
     let network = NetworkChanges()
+    let browser = BrowserWindow()
     @Published var offline = false
     @Published var unavailable = false
     var statusText: String {
@@ -457,11 +458,13 @@ import Combine
         guard let s = active, phase != .stopping else { return }
         afterStop = completion
         phase = .stopping
+        browser.close()
         probes?.cancel()
         s.stop()
         if !s.isRunning { finish() }
     }
     func finish() {
+        browser.close()
         let following = afterStop
         afterStop = nil
         if joined {

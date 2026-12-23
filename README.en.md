@@ -25,6 +25,12 @@ To upgrade, disconnect and quit the old version, then replace the app in its ori
 2. The first import defaults to **仅本机端口** for a local HTTP or SOCKS5 proxy. Point your chosen app at `127.0.0.1:7897`. For system routing, quit other tunnel clients and choose **整机 TUN**. Installing the helper requires administrator consent. Routine reconnects reuse it. Upgrading, repairing or removing it requires approval.
 3. Press ⌘↩ to validate and connect. Select **仅保存** to save without connecting. Closing the window during validation cancels the pending connection. Manage additional subscriptions under **订阅与设置**.
 
+### Try a separate Chrome window
+
+With Google Chrome installed, connect in local mode and choose **实时概览 → 打开临时 Chrome**. Press ⌘L in the new window to enter a URL. You can also find this action in the lower-left port menu and the menu bar panel under **…**. [See the controls](docs/local.png).
+
+This starts a separate Incognito instance with a temporary profile and a web proxy. It uses additional resources while running. The regular browser keeps its own logins and settings. Save your work before disconnecting or reconnecting. SingBar asks the temporary instance to quit and respects Chrome's download prompts. Files you downloaded remain on disk. Chrome bypasses loopback by default and managed browsers may have their own policies.
+
 ### Why is my browser still using its usual connection?
 
 **本机代理就绪** means the local port passed a SOCKS5 handshake. This check never contacts a remote server. Copy the HTTP or SOCKS5 endpoint from the overview or the lower-left port menu, set it in your app and make a new request.

@@ -35,15 +35,20 @@ import Combine
         desktop.installMenu()
         if migration != nil || demo || !model.startsInMenuBar { desktop.show() }
     }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model.browser.refresh(model)
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         desktop.show()
         return true
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !model.joined, let session = model.active else { return .terminateNow }
-        model.disconnect()
+        let session = model.joined ? nil : model.active
+        guard session != nil || model.browser.child != nil else { return .terminateNow }
+        if session != nil { model.disconnect() }
         Task {
-            await session.waitForExit()
+            await session?.waitForExit()
+            await model.browser.waitForCleanup()
             sender.reply(toApplicationShouldTerminate:true)
         }
         return .terminateLater

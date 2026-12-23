@@ -106,6 +106,10 @@ struct Panel: View {
             } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 24) }
             .buttonStyle(.plain).help("复制本机代理地址").accessibilityLabel("复制本机代理地址")
             Menu {
+                if model.browser.available(model) {
+                    BrowserButton(model)
+                    Divider()
+                }
                 Button("整机短测（自动断开）") { model.testTunnel() }
                     .disabled(model.phase != .off || model.profile == nil || model.syncing)
                 Divider()

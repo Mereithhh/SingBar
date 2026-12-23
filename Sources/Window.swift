@@ -169,6 +169,10 @@ struct MainWindow: View {
                 }.labelsHidden().pickerStyle(.menu).frame(maxWidth:.infinity).padding(.vertical,6)
             } else if model.online && model.link == .local {
                 Menu {
+                    if model.browser.available(model) {
+                        BrowserButton(model)
+                        Divider()
+                    }
                     Button("复制 HTTP 地址") { model.copyProxy() }
                     Button("复制 SOCKS5 地址") { model.copyProxy(socks:true) }
                     Divider()
