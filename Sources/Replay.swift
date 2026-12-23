@@ -26,16 +26,30 @@ struct Contribution: Equatable, Identifiable {
     let rate:Transfer
     var id:String { row.id }
     static let limit = 5
-    static func collect(_ before:[Connection],previous:[Int],rows:inout [Connection],from start:Date,to end:Date) -> [Contribution] {
-        let delta = end.timeIntervalSince(start)
-        typealias Entry = (index:Int,order:Double,bytes:Transfer)
-        var down = [Entry](), up = [Entry]()
-        func insert(_ index:Int,_ amount:Double,_ bytes:Transfer,into top:inout [Entry]) {
+    struct Leaders {
+        private typealias Entry = (index:Int,order:Double)
+        private var down = [Entry](), up = [Entry]()
+        private static func insert(_ index:Int,_ amount:Double,into top:inout [Entry]) {
             guard amount > 0, top.count < limit || amount > top[limit-1].order else { return }
             let pos = top.firstIndex { $0.order < amount } ?? top.count
-            top.insert((index,amount,bytes),at:pos)
+            top.insert((index,amount),at:pos)
             if top.count > limit { top.removeLast() }
         }
+        mutating func add(_ index:Int,_ bytes:Transfer) {
+            Self.insert(index,bytes.down,into:&down)
+            Self.insert(index,bytes.up,into:&up)
+        }
+        func collect(_ rows:[Connection]) -> [Contribution] {
+            var kept = Set<Int>()
+            return (down + up).compactMap { i,_ in
+                guard kept.insert(i).inserted, let rate = rows[i].rate else { return nil }
+                return Contribution(row:rows[i],rate:rate)
+            }
+        }
+    }
+    static func collect(_ before:[Connection],previous:[Int],rows:inout [Connection],from start:Date,to end:Date) -> [Contribution] {
+        let delta = end.timeIntervalSince(start)
+        var leaders = Leaders()
         for i in rows.indices {
             let bytes:Transfer
             let prior = previous[i]
@@ -50,14 +64,9 @@ struct Contribution: Equatable, Identifiable {
             }
             rows[i].rate = bytes/delta
             guard bytes.total > 0 else { continue }
-            insert(i,bytes.down,bytes,into:&down)
-            insert(i,bytes.up,bytes,into:&up)
+            leaders.add(i,bytes)
         }
-        var kept = Set<Int>()
-        return (down + up).compactMap { i,_,bytes in
-            guard kept.insert(i).inserted else { return nil }
-            return Contribution(row:rows[i],rate:bytes/delta)
-        }
+        return leaders.collect(rows)
     }
 }
 

@@ -13,7 +13,7 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 - Inspect the matching rule and actual exit. Switch nodes without forcing existing downloads to reconnect. Check the next matching connection or close just one old connection.
 - Try a subscription in an isolated Chrome window before enabling system-wide routing.
 
-**The 1.19 live overview used 67% less CPU time than 1.18** while still refreshing once a second. With 512 idle loopback connections, the app and core together went from 9.20 to 3.02 ms of CPU time per second and used about 57 MiB of memory. Hiding the window stops UI sampling. [See the four runs](docs/measurements.md)
+**About 56 MiB for the app and core together** with 512 idle loopback connections and the overview refreshing once a second. SingBar 1.23 used 2.40 ms of CPU time per second, about 11% less than 1.22. Hiding the window stops UI sampling and keeps the proxy running. [See the four runs](docs/measurements.md)
 
 ![Inspect a spike, switch routes and verify a new connection using synthetic data](docs/demo.gif)
 
@@ -26,7 +26,9 @@ macOS 14+ · Apple silicon and Intel · Simplified Chinese interface · [First l
 
 ## Performance
 
-With one download and 511 idle connections, SingBar 1.19 reads the whole list once. Each refresh then includes only new connections, closed IDs and updated counters. If the app misses an update, it fetches a fresh full list.
+**One download, 511 idle connections.** SingBar 1.23 reuses connection details and search matches while only the byte counts change. Median time from requesting a sample to updating the overview data fell from 0.844 ms in 1.22 to 0.750 ms. A full offscreen draw still took about 23 ms. [See all six runs](docs/measurements.md)
+
+The table below compares core APIs. Since 1.19, SingBar reads the whole list once. Each refresh then includes only new connections, closed IDs and updated counters. If the app misses an update, it fetches a fresh full list.
 
 | Loopback control API | SingBar 1.18 full list | SingBar 1.19 updates | Clash Verge Rev 2.5.10 · Mihomo full list |
 | --- | ---: | ---: | ---: |

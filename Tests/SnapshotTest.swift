@@ -9,14 +9,15 @@ extension ReplayTest {
         let added:JSON = ["id":"new","start":"new","metadata":["host":"replacement.example"],"chains":["direct"]]
         let good:JSON = ["changes":["long":[70,0]],"removed":["empty"],"connections":[added],
                          "count":2,"downloadTotal":70,"uploadTotal":35]
-        func apply(_ object:JSON) throws -> Frame {
+        func apply(_ object:JSON) throws -> LiveUpdate {
             let data = try JSONSerialization.data(withJSONObject:object)
             return try JSONDecoder().decode(LiveSample.Changes.self,from:data)
-                .apply(to:prior.rows,directTags:nil,at:now.addingTimeInterval(1))
+                .update(prior.rows,recent:[],directTags:nil,at:now.addingTimeInterval(1))
         }
         var traffic = Traffic()
         traffic.append(prior)
-        traffic.append(try apply(good))
+        guard case .snapshot(let changed) = try apply(good) else { fatalError("new row") }
+        traffic.append(changed)
         precondition(traffic.recent.map(\.id) == ["empty"] && traffic.current.map(\.id) == ["long","new"])
         precondition(traffic.current[0].rate?.down == 35 && traffic.current[1].direct && traffic.rate?.down == 35)
         for bad:JSON in [["changes":["unknown":[1,2]]],["removed":["long"]],["removed":["absent"]],
@@ -26,8 +27,76 @@ extension ReplayTest {
         }
         let transient = try apply(["connections":[],"removed":[],"changes":JSON(),"count":2,
                                    "downloadTotal":835,"uploadTotal":0])
-        precondition(transient.rows.count == 2 && transient.totals.down == 835)
+        guard case .counters(let counters) = transient else { fatalError("unchanged rows") }
+        precondition(counters.changes.isEmpty && counters.totals.down == 835)
+        for bad in [["unknown":[1,2]],["long":[3,-1]],["long":[12]],["long":[1,2,3]]] {
+            let patch:JSON = ["connections":[],"removed":[],"changes":bad,"count":2,
+                              "downloadTotal":835,"uploadTotal":0]
+            precondition((try? apply(patch)) == nil)
+        }
         print("incremental: zero-byte replacement, changed counters, short-flow totals and invalid patches OK")
+    }
+    static func compareCounters() throws {
+        let sorts:[Dashboard.SortKey] = [.down,.up,.route,.host,.start]
+        for exits in [3,7] {
+            var now = Date(timeIntervalSince1970:1_800_000_000)
+            var items = [JSON]()
+            for i in 0...64 {
+                items.append(["id":"flow-\(i)","start":now.ISO8601Format(),"download":7,
+                              "chains":["exit-\(i % exits)","group"],
+                              "metadata":["host":"\(i % 2 == 0 ? "even" : "odd")-\(i).example"]])
+            }
+            let fast = Dashboard(), full = Dashboard()
+            let seed = try frame(now,items,555)
+            var rows = Array(seed.rows.dropLast()), totals = seed.totals
+            now.addTimeInterval(1)
+            for dash in [fast,full] {
+                dash.open(.flows)
+                dash.receive(seed)
+                dash.receive(Frame(time:now,totals:totals,rows:rows))
+                dash.traffic.identify(["flow-2":AppMatch(name:"Browser",start:rows[2].started)])
+            }
+            for tick in 1...150 {
+                now.addTimeInterval(tick == 125 ? 903 : tick % 27 == 0 ? 3.5 : 1)
+                if tick % 23 == 0 { fast.traffic.interrupt(); full.traffic.interrupt() }
+                if tick % 13 == 1 {
+                    for dash in [fast,full] {
+                        dash.search = ["even","Browser","absent",""][tick / 13 % 4]
+                        dash.sortBy = sorts[tick / 13 % sorts.count]
+                        dash.displayRates = tick / 13 % 3 != 0
+                        dash.descending = tick / 13 % 2 == 0
+                    }
+                }
+                let before = fast.rows
+                let saved = Array(before)
+                var changes = [String:[Int64]]()
+                let active = [0,1,1,2,12,32,64,0,0][tick % 9]
+                for k in 0..<active {
+                    let i = (61+k*5) % rows.count
+                    let delta = Transfer(down:Double(k%2+1),up:Double(k%3))
+                    rows[i].bytes = tick % 17 == 0 ? .zero : rows[i].bytes + delta
+                    changes[rows[i].id] = [Int64(rows[i].bytes.down),Int64(rows[i].bytes.up)]
+                    totals = totals + delta
+                }
+                if tick % 31 == 0 { totals = .zero }
+                if tick % 7 == 0 { totals = totals + Transfer(down:20,up:3) }
+                let patch = LiveSample.Changes(connections:[],changes:changes,removed:[],count:rows.count,
+                                               uploadTotal:totals.up,downloadTotal:totals.down)
+                fast.receive(try patch.update(fast.traffic.current,recent:fast.traffic.moving ?? [],directTags:nil,at:now))
+                full.receive(Frame(time:now,totals:totals,rows:rows))
+                precondition(Array(before) == saved)
+                precondition(fast.traffic.current == full.traffic.current && fast.traffic.recent == full.traffic.recent)
+                precondition(fast.traffic.samples == full.traffic.samples && fast.traffic.totals == full.traffic.totals)
+                precondition(Array(fast.rows) == Array(full.rows) && fast.rows.identified == full.rows.identified)
+                precondition(fast.rows.subtotal == full.rows.subtotal && fast.rows.measured == full.rows.measured)
+                let a = fast.buckets, b = full.buckets
+                precondition(a.count == b.count && zip(a,b).allSatisfy {
+                    $0.name == $1.name && $0.exits == $1.exits && $0.bytes == $1.bytes && $0.count == $1.count
+                })
+            }
+            precondition(fast.traffic.recent.isEmpty)
+        }
+        print("300 counter updates matched full frames for rates, replay, resets, exit groups and filtered table OK")
     }
     // Compare the live path with the original decoder, including rejection.
     @discardableResult

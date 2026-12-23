@@ -16,6 +16,7 @@ import Darwin
         TailnetExample.checkAnswers()
         try snapshots()
         try incrementalSnapshots()
+        try compareCounters()
         try lookup()
         try flowTable()
         try idleSamples()
@@ -357,7 +358,7 @@ import Darwin
         let dash = Dashboard(monitorDevice:true)
         dash.bind(api)
         dash.visible = true
-        for await frame in dash.feed.$traffic.values where frame.last != nil { break }
+        for await _ in dash.feed.$revision.values where dash.traffic.last != nil { break }
         let original = dash.traffic.totals.down
         let reader = Task.detached {
             var request:UInt8 = 68
@@ -371,7 +372,8 @@ import Darwin
             }
         }
         var ticks = 0
-        for await frame in dash.feed.$traffic.values {
+        for await _ in dash.feed.$revision.values {
+            let frame = dash.traffic
             guard let rate = frame.rate else { continue }
             precondition(!dash.onDevice && dash.replay == nil)
             if rate.down > 0 {
@@ -419,23 +421,26 @@ import Darwin
         dash.bind(api)
         var cursor:String?
         func refresh(identify:Bool = false) async throws -> Frame {
-            let sample = try await api.liveSample(since:cursor,previous:dash.traffic.current,identify:identify)
+            let sample = try await api.liveSample(since:cursor,previous:dash.traffic.current,
+                                                  recent:dash.traffic.moving ?? [],identify:identify)
             precondition(sample.incremental == (cursor != nil && !identify))
             cursor = sample.cursor
             if ProcessInfo.processInfo.environment["SINGBAR_EXPECT_INCREMENTAL"] == "1" {
                 precondition(cursor != nil)
             }
-            let raw = try await api.frame()
-            precondition(sample.frame.totals == raw.totals)
-            let observed = sample.frame.rows.map { row -> Connection in
+            let raw = try await api.frame(identify:identify)
+            dash.receive(sample.update)
+            precondition(dash.traffic.totals == raw.totals)
+            let observed = dash.traffic.current.map { row -> Connection in
                 var fields = row
                 fields.rate = nil
                 fields.matchedApp = nil
                 return fields
             }
             precondition(observed.sorted { $0.id < $1.id } == raw.rows.sorted { $0.id < $1.id })
-            dash.receive(sample.frame)
-            return sample.frame
+            if case .snapshot(let frame) = sample.update { return frame }
+            precondition(!identify)
+            return raw
         }
         _ = try await refresh()
         let first = openEcho(port); defer { close(first) }
@@ -491,7 +496,8 @@ import Darwin
         if let cursor {
             _ = try await api.liveSample(since:cursor,previous:remaining.rows)
             let reset = try await api.liveSample(since:cursor,previous:remaining.rows)
-            precondition(!reset.incremental && reset.cursor != nil && reset.frame.rows == remaining.rows)
+            guard case .snapshot(let full) = reset.update else { fatalError("stale cursor must reset") }
+            precondition(!reset.incremental && reset.cursor != nil && full.rows == remaining.rows)
             print("incremental samples matched upstream including attribution, changed routes, close and dropped response OK")
         } else {
             print("standard controller fallback matched upstream snapshots OK")

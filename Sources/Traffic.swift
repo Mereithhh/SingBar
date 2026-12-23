@@ -209,10 +209,16 @@ struct Bucket: Identifiable {
     let count: Int
     let bytes: Double
     var id: String { name }
+    static func precedes(_ a:Bucket,_ b:Bucket) -> Bool {
+        a.bytes == b.bytes ? a.name < b.name : a.bytes > b.bytes
+    }
 }
 struct Traffic {
     private(set) var device = DeviceTraffic()
     private var recognized = [String:AppMatch]()
+    // nil after a new table or a discontinuity. Otherwise only these rows
+    // may need their rates brought back to zero on the next counter update.
+    private(set) var moving:[Int]?
     private var continuous = false
     mutating func interrupt() { continuous = false }
     var samples: [Sample] = []
@@ -247,6 +253,51 @@ struct Traffic {
         samples.append(.init(time:time,rate:.zero))
         trimSamples(at:time)
     }
+    func idle(_ update:CounterUpdate) -> Bool {
+        guard moving?.isEmpty == true, continuous, let last,
+              update.time.timeIntervalSince(last) < 3.5, update.changes.isEmpty,
+              update.totals == totals, rate == .zero else { return false }
+        return !expired(at:update.time)
+    }
+    private func expired(at time:Date) -> Bool {
+        guard let ended = recent.last?.ended else { return false }
+        return time.timeIntervalSince(ended) > 900
+    }
+    mutating func appendCounters(_ update:CounterUpdate) {
+        let now = update.time
+        let interval = now.timeIntervalSince(last ?? now)
+        if let last, now <= last { return }
+        let measured = continuous && interval > 0 && interval < 3.5 &&
+            update.totals.down >= totals.down && update.totals.up >= totals.up
+        if measured, let moving {
+            for i in moving { current[i].rate = .zero }
+        } else {
+            let initial:Transfer? = measured ? .zero : nil
+            for i in current.indices where current[i].rate != initial { current[i].rate = initial }
+        }
+        var leaders = Contribution.Leaders()
+        for change in update.changes {
+            let i = change.index, next = change.bytes, prior = current[i].bytes
+            current[i].bytes = next
+            guard measured, next.down >= prior.down, next.up >= prior.up else {
+                current[i].rate = nil
+                continue
+            }
+            let bytes = next - prior
+            current[i].rate = bytes / interval
+            leaders.add(i,bytes)
+        }
+        if measured {
+            moving = update.changes.map(\.index)
+            samples.append(Sample(time:now,rate:(update.totals - totals) / interval,
+                                  leaders:leaders.collect(current)))
+        } else { moving = nil }
+        while expired(at:now) { recent.removeLast() }
+        continuous = true
+        totals = update.totals
+        last = now
+        trimSamples(at:now)
+    }
     mutating func appendDevice(_ counters:[String:Transfer],at now:Date = Date()) {
         let interval = now.timeIntervalSince(last ?? now)
         if let last, now <= last { return }
@@ -264,6 +315,20 @@ struct Traffic {
         }
         if samples.count > 920 { samples.removeFirst(samples.count-920) }
     }
+    func updating(_ buckets:[Bucket],with patch:CounterUpdate) -> [Bucket]? {
+        // A merged tail may contain a new top exit. Rebuild it on demand.
+        if patch.changes.isEmpty { return buckets }
+        guard buckets.allSatisfy({ $0.exits.count == 1 }) else { return nil }
+        var amounts = buckets.map(\.bytes)
+        for change in patch.changes {
+            let row = current[change.index], name = row.exit
+            guard let i = buckets.firstIndex(where:{ $0.name == name }) else { return nil }
+            amounts[i] += change.bytes.total - row.bytes.total
+        }
+        return buckets.enumerated().map { i,b in
+            Bucket(name:b.name,exits:b.exits,count:b.count,bytes:amounts[i])
+        }.sorted(by:Bucket.precedes)
+    }
     var breakdown: [Bucket] {
         var totals = [String:(count:Int,bytes:Double)]()
         for row in current {
@@ -275,10 +340,7 @@ struct Traffic {
         for (name,stats) in totals {
             buckets.append(Bucket(name:name, exits:[name], count:stats.count, bytes:stats.bytes))
         }
-        buckets.sort { a,b in
-            if a.bytes == b.bytes { return a.name < b.name }
-            return a.bytes > b.bytes
-        }
+        buckets.sort(by:Bucket.precedes)
         guard buckets.count > 4 else { return buckets }
         let tail = buckets.dropFirst(3)
         return Array(buckets.prefix(3)) + [Bucket(name: "其他出口", exits:Set(tail.map(\.name)), count: tail.reduce(0) { $0+$1.count },
@@ -287,6 +349,7 @@ struct Traffic {
     @discardableResult mutating func append(_ frame: Frame) -> [Int]? {
         let delta = frame.time.timeIntervalSince(last ?? frame.time)
         if let last, frame.time <= last { return nil }
+        moving = nil
         if last == nil && recognized.isEmpty && recent.isEmpty {
             current = frame.rows
             totals = frame.totals

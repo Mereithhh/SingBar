@@ -39,6 +39,60 @@ struct FlowRows: RandomAccessCollection {
     var endIndex:Int { order.count }
     subscript(position:Int) -> Connection { source[order[position]] }
 
+    // Counter-only updates cannot change a search hit, app or route. Keep the
+    // indices across the write, so the cache itself never pins the old rows.
+    struct Selection {
+        let query:FlowQuery
+        let order:[Int]
+        let identified:Int
+    }
+    var selection:Selection { Selection(query:query,order:order,identified:identified) }
+    init(_ rows:[Connection],refreshing prior:Selection) {
+        let q = prior.query
+        source = rows
+        query = q
+        identified = prior.identified
+        var sum = Transfer.zero, samples = 0
+        if q.filtered {
+            for i in prior.order {
+                if let amount = q.live ? rows[i].rate : rows[i].bytes {
+                    sum = sum + amount
+                    samples += 1
+                }
+            }
+        }
+        subtotal = sum
+        measured = samples
+        switch q.sort {
+        case .host,.route,.start: order = prior.order
+        case .up,.down: order = Self.byTraffic(prior.order,rows,q)
+        }
+    }
+
+    private static func byTraffic(_ hits:[Int],_ rows:[Connection],_ q:FlowQuery) -> [Int] {
+        func key(_ i:Int) -> Double {
+            guard let value = q.live ? rows[i].rate : rows[i].bytes else {
+                return q.descending ? -.infinity : .infinity
+            }
+            return q.sort == .down ? value.down : value.up
+        }
+        // The full sort breaks ties in source order, including nil rates.
+        func before(_ a:(Double,Int),_ b:(Double,Int)) -> Bool {
+            if a.0 == b.0 { return a.1 < b.1 }
+            return q.descending ? a.0 > b.0 : a.0 < b.0
+        }
+        guard let first = hits.first else { return hits }
+        var previous = (key(first),first)
+        for i in hits.dropFirst() {
+            let next = (key(i),i)
+            if before(next,previous) {
+                return hits.map { (key($0),$0) }.sorted(by:before).map(\.1)
+            }
+            previous = next
+        }
+        return hits
+    }
+
     init(_ rows:[Connection],query q:FlowQuery,prior:FlowRows? = nil,previous:[Int] = []) {
         query = q
         source = rows
@@ -91,13 +145,7 @@ struct FlowRows: RandomAccessCollection {
         case .host: order = sorted { $0.host }
         case .route: order = sorted { $0.exit }
         case .start: order = sorted { $0.started }
-        case .up, .down:
-            order = sorted { row -> Double in
-                guard let value = q.live ? row.rate : row.bytes else {
-                    return q.descending ? -.infinity : .infinity
-                }
-                return q.sort == .down ? value.down : value.up
-            }
+        case .up, .down: order = Self.byTraffic(hits,rows,q)
         }
     }
 }

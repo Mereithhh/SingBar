@@ -38,7 +38,7 @@
       <p class="kind">Mac 原生 SwiftUI 客户端 · 内置 sing-box</p>
       <h1 id="headline">按应用看网速<br><span>按连接查分流</span></h1>
       <p class="intro">粘贴常用的 Clash 订阅，先看转换结果再保存。拖动实时流量曲线，就能查到当时哪个应用占了带宽、走了哪个节点。</p>
-      <a class="memory" href="#compare"><strong>内存约 57 MiB</strong> 实时概览含内核 · 512 条空闲连接 <span aria-hidden="true">↓</span></a>
+      <a class="memory" href="#compare"><strong>内存约 56 MiB</strong> 实时概览含内核 · 512 条空闲连接 <span aria-hidden="true">↓</span></a>
       <div class="actions">
         <a class="cta" href="https://github.com/Mereithhh/SingBar/releases/latest/download/SingBar-macOS.dmg">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 16v4h18v-4"/></svg>
@@ -104,8 +104,8 @@
         </div>
       </div>
       <h3 class="bench-title">同一台 Mac 上的实测</h3>
-      <p class="bench-intro">保持 512 条空闲连接，实时图表每秒刷新一次。相比 1.18，SingBar 1.19 的客户端和内核合计<strong>少用 67% 的 CPU 时间</strong>，从每秒 9.20 毫秒降至 3.02 毫秒。</p>
-      <p>让其中一条连接开始下载，另外 511 条保持空闲。SingBar 读过一次完整列表后，每秒只需更新那条正在下载的连接。</p>
+      <p class="bench-intro">保持 512 条本机空闲连接，实时图表每秒刷新一次。SingBar 1.23 的客户端和内核合计占用 <strong>56.4 MiB 内存</strong>，每秒消耗 2.40 毫秒 CPU 时间，1.22 为 2.69 毫秒。隐藏窗口后，界面停止采样，代理继续工作。</p>
+      <p>让其中一条连接开始下载，另外 511 条保持空闲。1.23 会复用已有的连接资料和搜索结果。相比 1.22，从请求到更新概览数据的中位耗时<strong>减少约 11%</strong>，从 0.844 降至 0.750 毫秒。离屏绘制整窗仍约 23 毫秒。</p>
       <table>
         <caption>本机监控接口对比</caption>
         <thead><tr><th scope="col">测试项目</th><th scope="col">SingBar<br><small>增量更新</small></th><th scope="col">Clash Verge<span> Rev</span><br><small>完整列表</small></th></tr></thead>

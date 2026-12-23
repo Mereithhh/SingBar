@@ -182,17 +182,30 @@ import SwiftUI
         let model = Model(Store(root:dir.appendingPathComponent("empty"),bin:dir))
         model.phase = .on
         let dash = Dashboard()
-        dash.open(.overview)
+        let env = ProcessInfo.processInfo.environment
+        let search = env["SINGBAR_FLOW_SEARCH"]
+        let ticks = Int(env["SINGBAR_TICKS"] ?? "") ?? 32
+        precondition(ticks > 0)
+        dash.open(search == nil ? .overview : .flows)
+        if let search { dash.search = search }
         let host = NSHostingView(rootView:MainWindow(model:model,dash:dash))
         host.appearance = NSAppearance(named:.aqua)
         host.frame = NSRect(x:0,y:0,width:1100,height:706)
         let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)!
-        var fetch = [Double](), full = [Double]()
+        var fetch = [Double](), merge = [Double](), applied = [Double](), full = [Double]()
+        var startCPU = 0.0
+        func cpu() -> Double {
+            var u = rusage()
+            precondition(getrusage(RUSAGE_SELF,&u) == 0)
+            return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) * 1e3 +
+                Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e3
+        }
 #if !LEGACY_TABLE && !LEGACY_LIVE
         var cursor:String?
         var increments = 0, transferred = 0
 #endif
-        for i in 0..<36 {
+        for i in 0..<(ticks+4) {
+            if i == 4 { startCPU = cpu() }
             print("sample")
             fflush(stdout)
             precondition(readLine() == "ready")
@@ -202,18 +215,31 @@ import SwiftUI
 #elseif LEGACY_LIVE
             let frame = try await api.frame()
 #else
+#if LEGACY_COUNTERS
             let step = try await api.liveSample(since:cursor,previous:dash.traffic.current)
-            cursor = step.cursor
             let frame = step.frame
+#else
+            let step = try await api.liveSample(since:cursor,previous:dash.traffic.current,recent:dash.traffic.moving ?? [])
+            let frame = step.update
+#endif
+            cursor = step.cursor
             if i >= 4 {
                 if step.incremental { increments += 1 }
                 transferred += step.responseBytes
             }
 #endif
             let parsed = DispatchTime.now().uptimeNanoseconds
-            precondition(frame.rows.count == count)
             autoreleasepool {
                 dash.receive(frame)
+                precondition(dash.traffic.current.count == count)
+#if !LEGACY_TABLE && !LEGACY_LIVE
+                if search == nil { _ = dash.buckets } else { _ = dash.rows.count }
+#endif
+                let merged = DispatchTime.now().uptimeNanoseconds
+                if i >= 4 {
+                    merge.append(Double(merged-parsed)/1e6)
+                    applied.append(Double(merged-t)/1e6)
+                }
                 host.layoutSubtreeIfNeeded()
                 host.cacheDisplay(in:host.bounds,to:bitmap)
             }
@@ -223,15 +249,18 @@ import SwiftUI
                 full.append(Double(done-t)/1e6)
             }
         }
-        precondition(dash.traffic.totals.down > 0 && !dash.contributors.isEmpty)
+        let cpuPerTick = (cpu()-startCPU)/Double(ticks)
+        let active = Int(env["SINGBAR_ACTIVE"] ?? "") ?? 1
+        precondition(dash.traffic.totals.down >= Double((ticks+4)*active*8192) && !dash.contributors.isEmpty)
+        if search != nil { precondition(!dash.rows.isEmpty) }
 #if !LEGACY_TABLE && !LEGACY_LIVE
-        print("incremental=\(increments)/32 mean_body_bytes=\(transferred / 32)")
+        print("incremental=\(increments)/\(ticks) mean_body_bytes=\(transferred / ticks)")
 #endif
         func result(_ times:[Double]) -> String {
             let a = times.sorted()
             return String(format:"%.3f/%.3f",a[a.count/2],a[Int(Double(a.count)*0.95)])
         }
-        print("n=\(count) ms median/p95 request_and_parse=\(result(fetch)) through_draw=\(result(full)) footprint_MiB=\(footprint())")
+        print("n=\(count) active=\(active) ms median/p95 request_and_parse=\(result(fetch)) merge=\(result(merge)) through_update=\(result(applied)) through_draw=\(result(full)) footprint_MiB=\(footprint()) cpu_ms=\(String(format:"%.3f",cpuPerTick))")
     }
     static func footprint() -> String {
         var info = task_vm_info_data_t()

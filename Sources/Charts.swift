@@ -50,21 +50,27 @@ private struct Curves: View, Equatable {
     private func trace(_ size:CGSize,down:Bool) -> some View {
         let color = down ? Palette.mint : Palette.orange
         var path = Path(), fill = Path()
-        var prev: Sample?, previousX = 0.0
-        for sample in data {
+        var previousX = 0.0
+        func amount(_ i:Int) -> Double { down ? data[i].rate.down : data[i].rate.up }
+        for i in data.indices {
+            let sample = data[i]
             let value = down ? sample.rate.down : sample.rate.up
+            let start = i == data.startIndex || sample.time.timeIntervalSince(data[i-1].time) > 3.5
+            // Keep both endpoints of flat runs and every gap. Hit testing
+            // and replay still use the complete, unmodified time series.
+            if !start, i+1 < data.endIndex, amount(i-1) == value, amount(i+1) == value,
+               data[i+1].time.timeIntervalSince(sample.time) <= 3.5 { continue }
             let x = 1 + sample.time.timeIntervalSince(stop)/Double(seconds)
             let point = CGPoint(x:x*size.width,y:size.height*(1-value/limit))
-            if prev == nil || sample.time.timeIntervalSince(prev!.time) > 3.5 {
-                if prev != nil { fill.addLine(to:.init(x:previousX,y:size.height)); fill.closeSubpath() }
+            if start {
+                if i != data.startIndex { fill.addLine(to:.init(x:previousX,y:size.height)); fill.closeSubpath() }
                 path.move(to:point)
                 fill.move(to:CGPoint(x:point.x,y:size.height))
             } else { path.addLine(to:point) }
             fill.addLine(to:point)
             previousX = point.x
-            prev = sample
         }
-        if prev != nil { fill.addLine(to:.init(x:previousX,y:size.height)); fill.closeSubpath() }
+        if !data.isEmpty { fill.addLine(to:.init(x:previousX,y:size.height)); fill.closeSubpath() }
         return ZStack(alignment:.topLeading) {
             fill.fill(LinearGradient(colors:[color.opacity(0.3),color.opacity(0.018)],startPoint:.top,endPoint:.bottom))
             path.stroke(color,style:StrokeStyle(lineWidth:1.9,lineCap:.round,lineJoin:.round))
@@ -74,13 +80,7 @@ private struct Curves: View, Equatable {
 
 struct ThroughputChart: View {
     @ObservedObject var dash: Dashboard
-    @ObservedObject private var feed:TrafficFeed
     let scope: String
-    init(dash:Dashboard,scope:String) {
-        self.dash = dash
-        feed = dash.feed
-        self.scope = scope
-    }
     private func metric(_ name: String, _ value: Double?, _ color: Color, _ mode: Dashboard.ChartMode) -> some View {
         Button {
             dash.chartMode = dash.chartMode == mode ? .both : mode
@@ -99,21 +99,12 @@ struct ThroughputChart: View {
         }.buttonStyle(.plain).help("点击单独查看" + name + "速度")
     }
     var body: some View {
-        let data = dash.timeline
-        let stop = dash.chartEnd
         let rate = dash.displayedSample?.rate
-        let mode = dash.chartMode
-        let maxValue = data.reduce(0.0) { result,p in
-            max(result,mode == .up ? 0 : p.rate.down,mode == .down ? 0 : p.rate.up)
-        }
-        let limit = max(1024,maxValue * 1.12)
         VStack(alignment:.leading,spacing:10) {
             HStack(spacing:6) {
                 Circle().fill(dash.paused || dash.replay != nil ? Palette.orange : Palette.mint).frame(width:7,height:7)
                 Text(dash.replay == nil ? (dash.paused ? "已暂停" : scope) : "流量回放").font(.system(size:14,weight:.semibold))
-                if let sample = dash.displayedSample {
-                    Text(TimeText.clock(sample.time)).font(.system(size:11,design:.monospaced)).opacity(0.78)
-                }
+                SampleTime(dash:dash,feed:dash.feed)
                 Spacer()
                 HStack(spacing:2) {
                     ForEach([60,300,900],id:\.self) { n in
@@ -134,10 +125,35 @@ struct ThroughputChart: View {
                 metric("下载", rate?.down, Palette.mint, .down)
                 metric("上传", rate?.up, Palette.orange, .up)
             }
-            TimelinePlot(dash:dash,data:data,stop:stop,maxValue:maxValue,limit:limit)
+            TimelineData(dash:dash,feed:dash.feed)
         }.padding(19).foregroundStyle(.white)
             .background(LinearGradient(colors:[Palette.ocean,Color(red:0.035,green:0.25,blue:0.27)],
                                        startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16))
+    }
+}
+
+// Idle ticks advance only the clock and the plot. Range buttons and rate
+// labels listen to the dashboard when their values actually change.
+private struct SampleTime:View {
+    @ObservedObject var dash:Dashboard
+    @ObservedObject var feed:TrafficFeed
+    var body:some View {
+        if let sample = dash.displayedSample {
+            Text(TimeText.clock(sample.time)).font(.system(size:11,design:.monospaced)).opacity(0.78)
+        }
+    }
+}
+
+private struct TimelineData:View {
+    @ObservedObject var dash:Dashboard
+    @ObservedObject var feed:TrafficFeed
+    var body:some View {
+        let data = dash.timeline
+        let mode = dash.chartMode
+        let maxValue = data.reduce(0.0) { result,p in
+            max(result,mode == .up ? 0 : p.rate.down,mode == .down ? 0 : p.rate.up)
+        }
+        TimelinePlot(dash:dash,data:data,stop:dash.chartEnd,maxValue:maxValue,limit:max(1024,maxValue*1.12))
     }
 }
 

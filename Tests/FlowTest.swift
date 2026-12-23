@@ -13,7 +13,7 @@ extension ReplayTest {
         let initial = [row("a"),row("b")]
         var table = 0, readings = 0
         let full = dash.objectWillChange.sink { table += 1 }
-        let sample = dash.feed.$traffic.dropFirst().sink { _ in readings += 1 }
+        let sample = dash.feed.$revision.dropFirst().sink { _ in readings += 1 }
         defer { full.cancel(); sample.cancel() }
         func tick(_ n:Int,_ values:[JSON],_ total:Double = 200) throws {
             dash.receive(try frame(base.addingTimeInterval(Double(n)),values,total))

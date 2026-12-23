@@ -36,7 +36,10 @@ struct RouteRule: Identifiable {
 // Chart-only observations keep the live time axis moving without rebuilding
 // the sidebar, lists, inspectors or their caches on unchanged samples.
 @MainActor final class TrafficFeed:ObservableObject {
-    @Published fileprivate(set) var traffic = Traffic()
+    // Publish the tick, not a snapshot of the whole table. Mutating one row
+    // can then reuse the existing array when no view holds an older snapshot.
+    @Published fileprivate(set) var revision:UInt64 = 0
+    fileprivate(set) var traffic = Traffic() { didSet { revision &+= 1 } }
 }
 
 @MainActor final class Dashboard: ObservableObject {
@@ -52,10 +55,10 @@ struct RouteRule: Identifiable {
     let feed = TrafficFeed()
     var traffic:Traffic {
         get { feed.traffic }
-        set {
+        _modify {
             objectWillChange.send()
             cachedRows = nil; cachedBuckets = nil; cachedApps = nil
-            feed.traffic = newValue
+            yield &feed.traffic
         }
     }
     @Published var displayRates = true
@@ -320,9 +323,10 @@ struct RouteRule: Identifiable {
             while !Task.isCancelled {
                 do {
                     let identify = self?.requestOrigins(at:Date()) ?? false
-                    let sample = try await api.liveSample(since:cursor,previous:self?.traffic.current ?? [],identify:identify)
+                    let sample = try await api.liveSample(since:cursor,previous:self?.traffic.current ?? [],
+                                                          recent:self?.traffic.moving ?? [],identify:identify)
                     guard self?.generation == stamp, !Task.isCancelled else { return }
-                    let frame = sample.frame
+                    let frame = sample.update
                     let newer = frame.time > (self?.traffic.last ?? .distantPast)
                     self?.receive(frame)
                     cursor = newer ? sample.cursor : nil
@@ -359,14 +363,36 @@ struct RouteRule: Identifiable {
         guard let selected else { return nil }
         return traffic.current.first { $0.id == selected } ?? traffic.recent.first { $0.id == selected }
     }
-    func receive(_ frame:Frame) {
-        if let last = traffic.last, frame.time <= last { return }
+    private func shouldRefresh(at time:Date) -> Bool {
         // The open inspector shows sample time. A pending receipt must also
         // redraw on the first sample past its deadline, even with no traffic.
-        let deadlinePassed = change.map {
-            $0.evidence == nil && !$0.timedOut(at:traffic.last) && $0.timedOut(at:frame.time)
-        } ?? false
-        if inspecting == nil, !deadlinePassed, traffic.unchanged(frame) {
+        if inspecting != nil { return true }
+        guard let change, change.evidence == nil else { return false }
+        return !change.timedOut(at:traffic.last) && change.timedOut(at:time)
+    }
+    func receive(_ update:LiveUpdate) {
+        switch update {
+        case .snapshot(let frame): receive(frame)
+        case .counters(let patch):
+            if let last = traffic.last, patch.time <= last { return }
+            if !shouldRefresh(at:patch.time), traffic.idle(patch) {
+                feed.traffic.appendIdleSample(at:patch.time)
+            } else {
+                let buckets = cachedBuckets.flatMap { traffic.updating($0,with:patch) }
+                let selection = page == .flows && filter != .ended ? cachedRows?.selection : nil
+                traffic.appendCounters(patch)
+                cachedBuckets = buckets
+                if let selection, selection.query == flowQuery {
+                    cachedRows = FlowRows(traffic.current,refreshing:selection)
+                }
+            }
+            expireHistory(at:patch.time)
+            refreshInspection()
+        }
+    }
+    func receive(_ frame:Frame) {
+        if let last = traffic.last, frame.time <= last { return }
+        if !shouldRefresh(at:frame.time), traffic.unchanged(frame) {
             feed.traffic.appendIdleSample(at:frame.time)
             expireHistory(at:frame.time)
             refreshInspection()

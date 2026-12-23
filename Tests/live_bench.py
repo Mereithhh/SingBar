@@ -1,14 +1,16 @@
-"""Time offscreen overview refreshes with a real isolated sing-box instance."""
+"""Time offscreen draws or the one-second window sampler with an isolated core."""
 from contextlib import ExitStack
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json, os, resource, secrets, shutil, socket, subprocess, sys, tempfile, threading, time
 
 os.umask(0o077)
 host = "127.0.0.1"
-idle = "--idle" in sys.argv[3:]
-count = int(os.environ.get("ROWS", "512")) if idle else 512
-if count < 0:
-    sys.exit("ROWS must be nonnegative")
+window = "--idle" in sys.argv[3:]
+count = int(os.environ.get("ROWS", "512"))
+active = int(os.environ.get("SINGBAR_ACTIVE", "0" if window else "1"))
+if not 0 <= active <= count or (not window and not active):
+    sys.exit("Live sampling requires 1 <= SINGBAR_ACTIVE <= ROWS")
 # Each connection holds two sockets in this process and two in the core.
 soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
 needed = 2 * count + 128
@@ -54,6 +56,7 @@ with tempfile.TemporaryDirectory(dir=sys.argv[2]) as scratch, ExitStack() as sta
     engine = subprocess.Popen([core, "run", "-c", "config.json"], cwd=scratch, stdout=subprocess.DEVNULL)
     stack.callback(stop, engine)
     deadline = time.monotonic() + 5
+    peers = []
     for n in range(count):
         while True:
             try:
@@ -71,17 +74,33 @@ with tempfile.TemporaryDirectory(dir=sys.argv[2]) as scratch, ExitStack() as sta
             headers += block
         assert b"200" in headers.splitlines()[0]
         server = stack.enter_context(target.accept()[0])
+        if n < active:
+            peers.append((server,client))
     bench = subprocess.Popen([sys.argv[1], scratch, "--live"], stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, text=True)
     stack.callback(stop, bench)
-    extra = (engine.pid, proxy) if idle else ()
+    extra = (engine.pid, proxy) if window else ()
     print(control, count, token, *extra, sep="\n", file=bench.stdin, flush=True)
     payload = b"x" * 8192
+    def transfer():
+        for server,client in peers:
+            server.sendall(payload)
+            assert client.recv(len(payload), socket.MSG_WAITALL) == payload
+    if window and peers:
+        # Exercise the actual one-second sampler, including the hidden phases.
+        # Python's endpoints run separately. Core CPU includes forwarding.
+        finished = threading.Event()
+        def stream():
+            while not finished.wait(0.125):
+                transfer()
+        pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+        task = pool.submit(stream)
+        stack.callback(task.result)
+        stack.callback(finished.set)
     for line in bench.stdout:
         if line.strip() != "sample":
             print(line.strip(), flush=True)
             continue
-        server.sendall(payload)
-        assert client.recv(len(payload), socket.MSG_WAITALL) == payload
+        transfer()
         print("ready", file=bench.stdin, flush=True)
     assert bench.wait(timeout=5) == 0
